@@ -1200,7 +1200,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.2";
+  const APP_VERSION = "9.3";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1803,6 +1803,7 @@
     $("notesBtn").hidden = current !== "Claude News";
     $("chatBtn").hidden = true;                              // v9.2: the Claude bot opens the chat, from every screen
     notesBadge(); renderMarket();
+    if (pingBarReady) renderPingBar(pingBarList);            // the strip with a waiting question shows in Claude News only
     const head = $("tabTitle");                              // a long name gets smaller letters instead of being cut
     head.style.fontSize = "";
     for (let f = 23; head.scrollWidth > head.clientWidth && f >= 15; f--) head.style.fontSize = f + "px";
@@ -1886,7 +1887,7 @@
   function tickTimes() {
     if (document.hidden) return;
     renderMarket();
-    pingsLoad().then(renderPingBar).catch(() => {});         // the minutes a long ping has left
+    pingsSweep().then(pingsLoad).then(renderPingBar).catch(() => {});      // a question answered at the computer goes; the minutes a long ping has left
     if ([...messages.values()].some(expired)) { render(); }
     else document.querySelectorAll("#feed [data-ago]").forEach((el) => { const t = fmtAgo(Number(el.dataset.ago)); if (el.textContent !== t) el.textContent = t; });
     if (openMsgId) { const m = messages.get(openMsgId); if (m) fillMsgTimes(m); else closeMsg(); }
@@ -3269,6 +3270,7 @@
   const LONG_MS = 30 * 60000;
   const pingLong = (p) => Number(p.until) > Date.now();
   let pingOpen = null, pingFromBar = false;                  // the ping in the pop-up now, and how it was opened
+  var pingBarList = [], pingBarReady = false;                // (`var`: render() may run before this part of the file has)
   const pingsSeen = new Set();                               // opened from the strip in this round
   async function pingsSave(list) { if (list.length) await statePut("__pings", list); else await stateDel("__pings"); renderPingBar(list); }
   async function pingsLoad() {                               // the pings that are still alive
@@ -3304,15 +3306,46 @@
       + (askOf(p) ? `<div class="pans" id="pingAns"></div>` : "") + `</div>`;
   }
   function renderPingBar(list) {
-    const bar = $("pingBar"), long = (list || []).filter((p) => pingLong(p) && !p.answered).sort((a, b) => b.time - a.time);
-    bar.hidden = !long.length;
-    if (!long.length) return;
+    pingBarList = list || [];
+    const bar = $("pingBar"), long = pingBarList.filter((p) => pingLong(p) && !p.answered).sort((a, b) => b.time - a.time);
+    bar.hidden = !long.length || current !== "Claude News";    // only in the Claude News category (asked for on 28 Nov 2026); the pings wait all the same
+    if (bar.hidden) return;
     const p = long[0], left = Math.max(1, Math.ceil((p.until - Date.now()) / 60000));
     const html = `<div class="pl"><div class="pt"><span class="mdot"></span><span>${esc(p.title)}${long.length > 1 ? ` <em>+${long.length - 1}</em>` : ""}</span></div><div class="pw">${esc(pingParts(p).main)}</div></div>`
       + `<div class="pr"><b>${left} min</b><span>left</span></div>`;
     if (bar._html !== html) { bar.innerHTML = html; bar._html = html; }
   }
   $("pingBar").onclick = () => { pingsSeen.clear(); showPings(true); };
+  pingBarReady = true;
+  // v9.3: a question that was answered at the computer leaves the phone too ("when i answer from the pc the
+  // question stays in the app so fix it"). The computer cannot reach into the phone, so it leaves a short
+  // "closed" on the answers channel when the chat goes on without the phone (and an "ack" when it takes an
+  // answer from a phone). The app looks there for the questions it still holds: when it comes to the front,
+  // before it shows a ping, and every 15 seconds while it is open. The notification on the lock screen
+  // cannot be taken back this way; it goes when the app is next opened.
+  let pingsSweeping = false;
+  async function pingsSweep() {
+    if (pingsSweeping || document.hidden || !C.topic) return;
+    pingsSweeping = true;
+    try {
+      const open = (await pingsLoad()).filter((p) => askOf(p) && !p.answered);
+      if (!open.length) return;
+      const since = Math.floor(Math.min(...open.map((p) => Number(p.time) || Date.now())) / 1000) - 60;
+      const text = await (await fetch(`${C.ntfy}/${C.topic}-answers/json?poll=1&since=${since}`, { cache: "no-store" })).text();
+      const over = new Set();
+      for (const line of text.split("\n")) { try { const d = JSON.parse(JSON.parse(line).message); if (d && typeof d.id === "string" && (d.closed || d.ack)) over.add(d.id); } catch {} }
+      const dead = new Set(open.filter((p) => over.has(p.ask.id)).map((p) => p.id));
+      if (!dead.size) return;
+      const shown = pingOpen && dead.has(pingOpen) ? pingOpen : null;
+      await pingsSave((await pingsLoad()).filter((p) => !dead.has(p.id) || p.id === shown));
+      if (shown) {                                           // it is on the screen right now: it closes, and closing deletes it
+        await pingChange(shown, (x) => Object.assign(x, { answered: true }));
+        if (pingOpen === shown && !$("pop").hidden) { closeRowMenu(); toast("Answered on the computer"); }
+      }
+      clearSystemNotes();
+      tapLog(`${dead.size} question${dead.size === 1 ? "" : "s"} answered at the computer: taken off the phone`);
+    } catch {} finally { pingsSweeping = false; }
+  }
   // Did Claude's side say it got the answer? (It posts a short "ack" when it takes one.)
   async function answerGot(id, since) {
     for (let i = 0; i < 6; i++) {
@@ -3381,6 +3414,8 @@
   // not opened yet. From the strip: the long pings. One at a time; closing one brings the next.
   async function showPings(fromBar, next) {
     try {
+      if (document.hidden || !$("pop").hidden) return;
+      await pingsSweep();                                    // not a question that was answered at the computer meanwhile
       if (document.hidden || !$("pop").hidden) return;
       const list = await pingsLoad();
       renderPingBar(list);
@@ -4337,9 +4372,11 @@
       el.hidden = current !== "Stocks";
       if (el.hidden) return;
       const st = marketStatus();
+      // One time only, the one that comes next (asked for on 28 Nov 2026): closed (red) says when it opens, open (green) says when it closes.
+      const rows = st.rows.filter(([k]) => k === (st.open ? "Closes" : "Opens"));
       const html = `<div class="mleft"><div class="mt"><span class="mdot"></span><span>Market <span class="st">${st.open ? "open" : "closed"}</span></span></div>${st.why ? `<div class="mwhy">${esc(st.why[0].toUpperCase() + st.why.slice(1))}</div>` : ""}</div>`
-        + `<div class="mtimes">${st.rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join("")}</div>`;
-      el.setAttribute("aria-label", `${st.title}${st.why ? ", " + st.why : ""}. ${st.rows.map((r) => r.join(" ")).join(", ")}.`);
+        + `<div class="mtimes">${rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join("")}</div>`;
+      el.setAttribute("aria-label", `${st.title}${st.why ? ", " + st.why : ""}. ${rows.map((r) => r.join(" ")).join(", ")}.`);
       el.className = "mbar " + (st.open ? "on" : "off");
       if (el._html !== html) { el.innerHTML = html; el._html = html; }
     } catch {}
