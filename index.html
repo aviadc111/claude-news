@@ -741,7 +741,7 @@
   #bot.m-work .botx, #bot.m-ask .botx, #bot.m-win .botx { transform: translateX(8px); }
   #bot.away .botx { transform: translateX(58px); }
   #bot.duck .botx { transform: translateX(96px); transition: transform .36s ease-in; }
-  #bot.drag .botx { transform: none; transition: transform .16s ease-out; }      /* in the user's fingers: he comes out of the wall, and follows the finger */
+  #bot.drag .botx { transform: none; transition: none; }      /* in the user's fingers: he is exactly where the finger puts him (v9.5: how deep in the wall is set in the script) */
   #bot.away .botx::before { content: ""; position: absolute; top: 0; bottom: 0; left: -30px; width: 52px; }      /* his arm is small: a wider place to catch it */
   #bot .bb3, #bot .bspin, #bot .bjump, #bot .bcb { position: absolute; transform-style: preserve-3d; }
   #bot .bb3 { inset: 0; transform: rotateX(-9deg) rotateY(-12deg); }
@@ -1216,7 +1216,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.4";
+  const APP_VERSION = "9.5";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2750,7 +2750,7 @@
 
   // ---- v9.2: the app comes alive --------------------------------------------------------------
   // (`var`: render() and the chat code may run before this part of the file has, and must not trip.)
-  var aliveReady = false, botAway = false, botPcOff = 0, botCheerAt = 0, botSide = "right", botY = .42, botPlaced = false, botSliding = false, botAnim = null, botDuck = false, botMoodNow = "", botNextWalk = 0, botDown = null, tabCentres = [];
+  var aliveReady = false, botAway = false, botPcOff = 0, botCheerAt = 0, botSide = "right", botY = .42, botPlaced = false, botAnims = [], botDuck = false, botMoodNow = "", botNextWalk = 0, botDown = null, tabCentres = [];
   const liveCalm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const SVGNS = "http://www.w3.org/2000/svg";
   // Electricity inside a bar. There is no wire and no fixed way: every bolt makes up its own crooked way
@@ -2885,7 +2885,7 @@
     const m = botMood();
     if (m !== botMoodNow) { if (m === "ask" && botAway) { botAway = false; ls.set("cn.botAway", ""); } botMoodNow = m; }     // a new question: he comes out of hiding
     BOT.hidden = !$("chat").hidden;                           // in the chat he is not needed
-    BOT.className = "m-" + m + (botSide === "left" ? " left" : "") + (botAway ? " away" : "") + (botDuck ? " duck" : "") + ((botDown && botDown.moved) || botSliding ? " drag" : "");
+    BOT.className = "m-" + m + (botSide === "left" ? " left" : "") + (botAway ? " away" : "") + (botDuck ? " duck" : "") + (botDown && botDown.moved ? " drag" : "");
     BOT.setAttribute("aria-label", botAway ? "Claude is hiding in the wall. Press to bring him back" : m === "ask" ? "Claude needs your answer. Press to open the chat"
       : m === "work" ? "Claude is working. Press to open the chat" : m === "sleep" ? "Your computer did not answer. Press to open the chat" : "Claude. Press to open the chat");
   }
@@ -2909,51 +2909,84 @@
     }, 420);
   }
   function botPress() { if (botAway) botSetAway(false); else { haptic(); openChat(); } }
+  // Dragging (v9.5). "bx" is where the left side of his body would be if the wall were not there: the finger
+  // carries him by the place it took hold of him. In the open he follows the finger. At a wall his body stops
+  // and what the finger goes on is how deep he is pushed into it ("sink"; at rest he is 26 deep, hidden 58).
+  // He faces the nearer wall while he is carried, so his window (#bot) never leaves the screen.
+  const BOT_W = 78, BOT_WIN = 130, BOT_DEEP = 58;            // his body (.botx), his window (#bot), and how deep he hides
+  const botX = () => BOT.firstElementChild;
+  const botStill = () => { botAnims.forEach((a) => { try { a.cancel(); } catch {} }); botAnims = []; };
+  function botCarry(x, y) {
+    const d = botDown, W = window.innerWidth, [min, max] = botRange();
+    const bx = x - d.grip, at = Math.min(W - BOT_W, Math.max(0, bx)), was = botSide;
+    botSide = at + BOT_W / 2 < W / 2 ? "left" : "right";
+    d.sink = Math.min(BOT_DEEP, Math.max(0, Math.round(botSide === "left" ? -bx : bx - (W - BOT_W))));
+    if (!d.sink) { d.out = true; d.grip += (BOT_W / 2 - d.grip) * .12; }      // out in the open he settles under the middle of the finger, so there is room to push him into either wall
+    BOT.style.right = "auto";
+    BOT.style.left = Math.round(Math.min(Math.max(0, W - BOT_WIN), Math.max(0, botSide === "left" ? at : at - (BOT_WIN - BOT_W)))) + "px";
+    BOT.style.top = Math.round(Math.min(max, Math.max(min, d.top + y - d.y)) - BOT_HEAD) + "px";
+    botX().style.transform = "translateX(" + d.sink + "px)";
+    if (was !== botSide || !d.shown) { d.shown = true; botSync(); }
+  }
   BOT.addEventListener("pointerdown", (e) => {
-    if (botAnim) { try { botAnim.cancel(); } catch {} }       // caught in the middle of his slide
-    const r = BOT.getBoundingClientRect();
-    botDown = { x: e.clientX, y: e.clientY, left: r.left, top: r.top + BOT_HEAD, moved: false };
+    const b = botX().getBoundingClientRect(), r = BOT.getBoundingClientRect();      // where he is to the eye, also in the middle of his slide
+    const sliding = botAnims.some((a) => a.playState === "running");
+    botStill();
+    botDown = { x: e.clientX, y: e.clientY, grip: e.clientX - b.left, top: r.top + BOT_HEAD, moved: false, out: false, sink: 0, shown: false, side: botSide };
     try { e.target.setPointerCapture(e.pointerId); } catch {}
+    if (sliding) { botDown.moved = true; botCarry(e.clientX, e.clientY); }          // caught in the middle of his slide: he stops in the fingers, where he was
   });
   BOT.addEventListener("pointermove", (e) => {               // he follows the finger
     if (!botDown) return;
-    const dx = e.clientX - botDown.x, dy = e.clientY - botDown.y;
-    if (!botDown.moved && Math.hypot(dx, dy) < 10) return;
-    if (!botDown.moved) { botDown.moved = true; botSync(); }
-    const [min, max] = botRange();
-    BOT.style.right = "auto";
-    BOT.style.left = Math.round(Math.min(window.innerWidth - BOT.offsetWidth, Math.max(0, botDown.left + dx))) + "px";      // never outside the screen
-    BOT.style.top = Math.round(Math.min(max, Math.max(min, botDown.top + dy)) - BOT_HEAD) + "px";
+    if (!botDown.moved && Math.hypot(e.clientX - botDown.x, e.clientY - botDown.y) < 10) return;
+    botDown.moved = true;
+    botCarry(e.clientX, e.clientY);
   });
-  // Let go: he slides from where he was dropped to his place on the wall, unhurried (the user: "the bot
-  // should slide slower when i let him go"), a longer way taking a little longer, and settles into the wall
-  // as he arrives: one movement (v9.4; sliding first and tucking in afterwards looked like a glitch).
-  function botDrop(slide) {
-    const from = BOT.getBoundingClientRect().left;
-    BOT.style.left = ""; BOT.style.right = ""; botPlace();
-    botSliding = false; botSync();
+  // Let go: he goes from where he was dropped to his place on the wall and settles into it, as ONE movement:
+  // "q" is how far his body is past the wall (below 0: still out in the room), and it goes from where he is
+  // to where he rests. While q is below 0 his window slides; above 0 he sinks into the wall inside it. So he
+  // is never cut by the window's edge on the way. v9.5, the user: "when i release him close to the middle he
+  // goes to the side too fast": he now starts gently, speeds up, and slows into the wall, and takes about
+  // twice as long as before (from the middle of the screen nearly two seconds).
+  function botDrop(slide, sink) {
+    const X = botX(), from = BOT.getBoundingClientRect().left;
+    botStill();
+    BOT.style.left = ""; BOT.style.right = ""; X.style.transform = ""; X.style.transition = "none";
+    botPlace(); botSync();
+    let rest = botAway ? BOT_DEEP : 26;
+    try { rest = new DOMMatrixReadOnly(getComputedStyle(X).transform).m41; } catch {}      // how deep he rests in the wall now (it depends on his mood)
+    X.style.transition = "";
     if (!slide || liveCalm || !BOT.animate) return;
-    const way = from - BOT.getBoundingClientRect().left;
-    const done = () => { botAnim = null; };
+    const left = botSide === "left", to = BOT.getBoundingClientRect().left;
+    const q0 = (left ? to - from : from - to) + (sink || 0), N = 32, win = [], body = [];
+    if (Math.abs(rest - q0) < 1) return;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, q = q0 + (rest - q0) * (t < .5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t));
+      win.push({ transform: "translateX(" + ((left ? -1 : 1) * Math.min(q, 0)).toFixed(1) + "px)" + (left ? " scaleX(-1)" : "") });
+      body.push({ transform: "translateX(" + Math.max(q, 0).toFixed(1) + "px)" });
+    }
     try {
-      botAnim = BOT.animate([{ translate: way + "px 0" }, { translate: "0 0" }], { duration: Math.min(1700, 800 + Math.abs(way) * 3), easing: "cubic-bezier(.3, .6, .25, 1)" });
-      botAnim.onfinish = done; botAnim.oncancel = done;
-    } catch { done(); }
+      const how = { duration: Math.min(2600, 500 + Math.abs(rest - q0) * 8), easing: "linear" };
+      botAnims = [BOT.animate(win, how), X.animate(body, how)];
+    } catch { botStill(); }
   }
-  BOT.addEventListener("pointerup", (e) => {
+  BOT.addEventListener("pointerup", () => {
     if (!botDown) return;
-    const moved = botDown.moved;
+    const d = botDown;
     botDown = null;
-    if (!moved) { botPress(); return; }
-    // Let go anywhere: he goes to the nearer side wall, at this height, and stays there. Let go with the
-    // finger at the very edge of the screen (he was pushed into the wall): he hides there, one arm out.
-    const [min, max] = botRange(), top = (parseFloat(BOT.style.top) || 0) + BOT_HEAD, W = window.innerWidth;
-    botSide = e.clientX < W / 2 ? "left" : "right"; botY = Math.min(1, Math.max(0, (top - min) / (max - min))); botPlaced = true;
+    if (!d.moved) { botPress(); return; }
+    // Let go anywhere: he goes to the nearer side wall, at this height, and stays there. He hides in the wall
+    // (one arm out) only when he was PUSHED into it: let go while he is deeper in the wall than he rests.
+    // v9.5, the user: "when i release him next to the sides he is cut": before, a finger within 26px of the
+    // screen's edge hid him, and a finger that holds him by his outer side is always there, so moving him
+    // up or down along the wall hid him by accident.
+    const [min, max] = botRange(), top = (parseFloat(BOT.style.top) || 0) + BOT_HEAD;
+    botY = Math.min(1, Math.max(0, (top - min) / (max - min))); botPlaced = true;
     ls.set("cn.botSpot", JSON.stringify({ side: botSide, y: Math.round(botY * 1000) / 1000 }));
-    botAway = e.clientX > W - 26 || e.clientX < 26; ls.set("cn.botAway", botAway ? "1" : "");
-    haptic(); botDrop(true);
+    botAway = d.sink >= (d.out ? 30 : 40); ls.set("cn.botAway", botAway ? "1" : "");
+    haptic(); botDrop(true, d.sink);
   });
-  BOT.addEventListener("pointercancel", () => { botDown = null; botDrop(false); });
+  BOT.addEventListener("pointercancel", () => { if (!botDown) return; botSide = botDown.side; botDown = null; botDrop(false); });
   BOT.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); botPress(); } });
   ["touchstart", "touchmove", "touchend"].forEach((n) => BOT.addEventListener(n, (e) => e.stopPropagation(), { passive: true }));     // a swipe on him is his, not the page's
   aliveReady = true;
