@@ -697,32 +697,31 @@
   .igrow .go { color: var(--muted); font-size: 12px; font-weight: 600; flex: 0 0 auto; }
 
   /* ---- v9.2: the app comes alive (asked for on 28 Nov 2026) --------------------------------
-     Electricity inside the two bars (it passes under the words: nothing has a box behind it), the
-     tabs as round icons with a ring on the picked one, round messages with a look per kind, and the
-     Claude bot that lives in the walls of the app. */
-  :root { --bolt: #c97a00; }                                               /* the one colour of the bolts: a darker amber than --accent */
-  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bolt: #b45309; } }
-  :root[data-theme="light"] { --bolt: #b45309; }
-  .wire { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: hidden; }
-  header > :not(.wire) { position: relative; z-index: 1; }
-  nav.tabs { padding-top: 5px; }
+     Round tabs, round messages with a look per kind, and the Claude bot that lives in the walls of
+     the app. (The lightning in the bars and the ring on the picked tab were taken out again: see
+     "Soft glow" below.) */
+  /* "Soft glow" (picked by the user from three drawings on 28 Nov 2026; the lightning, the ring and the
+     many colours of v9.2 were "too busy" and did not fit together). A thin amber line on the edge of each
+     bar slowly glows and fades; nothing else in the bars moves. */
+  header::after, nav.tabs::before { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none;
+                                    animation: barGlow 3.6s ease-in-out infinite; }
+  header::after { bottom: 0; }
+  nav.tabs::before { top: 0; animation-delay: -1.8s; }
+  @keyframes barGlow { 0%, 100% { opacity: .16; } 50% { opacity: .8; } }
+  /* the tabs: small round icons; the picked one is filled with a soft tint of its category's colour */
+  nav.tabs { padding-top: 6px; }
   #tabBtns { display: contents; }
-  .tab { z-index: 1; gap: 2px; padding: 2px 4px; }
-  .tab .ico { width: 34px; height: 34px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--line);
-              transition: border-color .15s, color .15s, transform .3s cubic-bezier(.2, 1.4, .4, 1); }
-  .tab.active .ico { background: color-mix(in srgb, var(--tc, var(--accent)) 14%, var(--bg)); border-color: transparent; transform: scale(1.06); }
-  .tab.just .ico svg { animation: tabPick .5s cubic-bezier(.2, 1.4, .4, 1); }
-  @keyframes tabPick { from { transform: scale(.55) rotate(-16deg); } }
-  #tabRing { position: absolute; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--tc, var(--accent)); pointer-events: none;
-             opacity: 0; transition: left .38s cubic-bezier(.2, .9, .3, 1), border-color .3s; }
-  #tabRing.on { opacity: 1; }
-  /* messages: round, an icon and a colour for each kind, and they slide in one after another */
-  .msg { display: flex; gap: 12px; align-items: flex-start; border-radius: 22px; padding: 13px 16px 13px 13px; }
-  .msg .kico { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
-               background: color-mix(in srgb, var(--kc, var(--accent)) 15%, transparent); color: var(--kc, var(--accent)); }
-  .msg .kico svg { width: 20px; height: 20px; }
+  .tab { gap: 2px; padding: 2px 4px; }
+  .tab .ico { width: 30px; height: 30px; border-radius: 50%; background: var(--surface); }
+  .tab.active .ico { background: color-mix(in srgb, var(--tc, var(--accent)) 20%, var(--bg)); }
+  /* messages: round, with a small icon for each kind. Colour only where it means something (see msgKind):
+     amber needs you, green is good or done, red is down; everything else is grey. */
+  .msg { display: flex; gap: 11px; align-items: flex-start; border-radius: 20px; padding: 12px 15px 12px 12px; }
+  .msg .kico { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+               background: color-mix(in srgb, var(--kc, var(--muted)) 15%, transparent); color: var(--kc, var(--muted)); }
+  .msg .kico svg { width: 17px; height: 17px; }
   .msg .mtxt { flex: 1; min-width: 0; display: grid; gap: 4px; }
-  .msg.in { animation: msgIn .45s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+  .msg.in { animation: msgIn .45s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }      /* only a message that arrives while the list is open */
   @keyframes msgIn { from { opacity: 0; transform: translateX(-22px); } }
   /* The Claude bot. Built from boxes in real 3D (CSS), so he can turn. He peeks out of the right or
      the left wall; .away = pushed into the wall with one arm left out; .duck = moving to another place.
@@ -789,7 +788,7 @@
   #bot.m-sleep .beye { height: 0; top: 15px; width: 8px; background: none; border-top: 2.5px solid #1b1207; border-radius: 2px; animation: none; } #bot.m-sleep .beye u { display: none; }
   #bot.m-sleep .bmouth { width: 6px; left: 20px; height: 0; border-radius: 2px; }
   #bot.m-sleep .bspin { animation: none; } #bot.m-sleep .bjump { animation: botBob 4s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) { .msg.in, .tab.just .ico svg, #bot * { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .msg.in, #bot * { animation: none !important; } header::after, nav.tabs::before { animation: none; opacity: .4; } }
   /* v9.4: a smaller market bar ("make the market bar smaller"): one low line, the reason beside the words */
   .mbar { padding-top: 6px; padding-bottom: 7px; gap: 10px; }
   .mbar .mleft { display: flex; align-items: baseline; gap: 8px; }
@@ -905,7 +904,6 @@
 })();
 </script>
 <header>
-  <svg id="topWire" class="wire" preserveAspectRatio="none" aria-hidden="true"></svg>
   <img src="icons/logo.svg" alt="" width="40" height="40">
   <div class="brand">
     <h1 id="tabTitle">Stocks</h1>
@@ -955,7 +953,7 @@
   <div id="empty" class="empty" hidden></div>
 </main>
 
-<nav id="tabs" class="tabs" aria-label="Projects"><svg id="tabWire" class="wire" preserveAspectRatio="none" aria-hidden="true"></svg><div id="tabRing" aria-hidden="true"></div><div id="tabBtns"></div></nav>
+<nav id="tabs" class="tabs" aria-label="Projects"><div id="tabBtns"></div></nav>
 
 <section id="board" class="screen" hidden aria-label="Stocks board">
   <div class="bar">
@@ -1216,7 +1214,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.6";
+  const APP_VERSION = "9.7";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1308,24 +1306,25 @@
   };
   function msgKind(m) {                                      // [icon, colour] by where the message is from and what its title says
     const t = String(m.title || "").toLowerCase(), p = m.project;
+    const GREY = "var(--muted)";                             // "Soft glow": amber = needs you, green = good or done, red = down; the rest is grey
     if (m.ask && m.ask.id) return ["ask", "var(--accent)"];
     if (p === "Stocks") {
-      if (/[?&]open=demo\b/.test(m.url || "") || /\bdemo\b/.test(t)) return ["coin", "var(--violet)"];
+      if (/[?&]open=demo\b/.test(m.url || "") || /\bdemo\b/.test(t)) return ["coin", GREY];
       if (/dip|down|fell|drop|lost|lower/.test(t)) return ["down", "var(--danger)"];
-      if (/open|close/.test(t)) return ["bell", "var(--info)"];
+      if (/open|close/.test(t)) return ["bell", GREY];
       return ["up", "var(--ok)"];
     }
     if (p === "Claude News") {
-      if (/^new\b|update|version/.test(t)) return ["update", "var(--info)"];
+      if (/^new\b|update|version/.test(t)) return ["update", GREY];
       if (/needs your|waiting/.test(t)) return ["ask", "var(--accent)"];
       if (/answered|finished|done|ready/.test(t)) return ["check", "var(--ok)"];
-      return ["spark", "var(--accent)"];
+      return ["spark", GREY];
     }
-    if (p === "Instagram") return ["users", "#e1306c"];
-    return ["spark", projectColor(p)];
+    if (p === "Instagram") return ["users", GREY];
+    return ["spark", GREY];
   }
   const feedShown = new Set();                               // the messages that are in the list already: only new ones slide in
-  let feedFor = "", tabJust = false;
+  let feedFor = "";
   function tabIcon(p) { return ICONS[p] || `<span class="letter">${esc(p.trim()[0] || "?").toUpperCase()}</span>`; }
   // How long ago a message was sent: right now, 1 to 59 minutes, 1 to 23 hours, then 1 day
   // (a message deletes itself when it is 48 hours old).
@@ -1806,7 +1805,7 @@
     // tabs
     $("tabBtns").innerHTML = tabs.map((p) => {
       const n = unread(all, p);
-      return `<button class="tab${p === current ? " active" + (tabJust ? " just" : "") : ""}" data-p="${esc(p)}" style="--tc:${projectColor(p)}">
+      return `<button class="tab${p === current ? " active" : ""}" data-p="${esc(p)}" style="--tc:${projectColor(p)}">
         <span class="ico">${tabIcon(p)}</span><span>${esc(label(p))}</span>${n && p !== current ? `<span class="badge">${n}</span>` : ""}</button>`;
     }).join("");
     $("tabs").querySelectorAll(".tab").forEach((b) => b.onclick = () => selectTab(b.dataset.p));
@@ -1825,11 +1824,12 @@
     for (let f = 23; head.scrollWidth > head.clientWidth && f >= 15; f--) head.style.fontSize = f + "px";
     $("tabCount").textContent = shown.length ? `${shown.length} message${shown.length === 1 ? "" : "s"}` : "";
     let html = "", lastDay = "", fresh = 0;
-    if (feedFor !== current) { feedFor = current; feedShown.clear(); }      // another category: its messages all slide in
+    const quiet = feedFor !== current;                       // another category, or the first look: its messages are simply there
+    if (quiet) { feedFor = current; feedShown.clear(); }
     for (const m of shown) {
       const day = dayLabel(m.time);
       if (day !== lastDay) { html += `<li class="day">${day}</li>`; lastDay = day; }
-      const kind = msgKind(m), slide = !feedShown.has(m.id);
+      const kind = msgKind(m), slide = !quiet && !feedShown.has(m.id);      // only a message that arrives while the list is open slides in
       feedShown.add(m.id);
       html += `<li class="msg${slide ? " in" : ""}" style="--kc:${kind[1]}${slide ? ";--i:" + Math.min(fresh++, 7) : ""}" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(m.title)}">
         <span class="kico" aria-hidden="true">${MSG_ICONS[kind[0]]}</span>
@@ -1843,8 +1843,6 @@
       </li>`;
     }
     $("feed").innerHTML = html;
-    tabJust = false;
-    barsLayout();
     $("feed").querySelectorAll(".msg").forEach((li) => {
       const open = (e) => {
         if (e.target.closest("a")) return;                               // the message's own link
@@ -1860,7 +1858,7 @@
     const newest = shown.length ? shown[0].time : 0;
     if (newest > (seen[current] || 0)) { seen[current] = newest; ls.set("cn.seen", JSON.stringify(seen)); }
   }
-  function selectTab(p) { tabJust = p !== current; current = p; ls.set("cn.tab", p); render(); window.scrollTo({ top: 0 }); }
+  function selectTab(p) { current = p; ls.set("cn.tab", p); render(); window.scrollTo({ top: 0 }); }
   // ---- an opened message: its full text and the exact time it was sent --------
   let openMsgId = null;
   function fillMsgTimes(m) {
@@ -2753,91 +2751,8 @@
 
   // ---- v9.2: the app comes alive --------------------------------------------------------------
   // (`var`: render() and the chat code may run before this part of the file has, and must not trip.)
-  var aliveReady = false, botAway = false, botPcOff = 0, botCheerAt = 0, botSide = "right", botY = .42, botPlaced = false, botAnims = [], botDuck = false, botMoodNow = "", botNextWalk = 0, botDown = null, tabCentres = [];
+  var aliveReady = false, botAway = false, botPcOff = 0, botCheerAt = 0, botSide = "right", botY = .42, botPlaced = false, botAnims = [], botDuck = false, botMoodNow = "", botNextWalk = 0, botDown = null;
   const liveCalm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const SVGNS = "http://www.w3.org/2000/svg";
-  // Electricity inside a bar. There is no wire and no fixed way: every bolt makes up its own crooked way
-  // through the bar, from one side to the other, crackles along it, and is gone; after a short pause the
-  // next one takes another way (the user asked for that on 28 Nov 2026: "dont have a pathway for the lines
-  // and make them go randomly around the bar"). `count` bolts at most at one time. The colour: every
-  // bolt, in every category, is one darker amber all through, with no white in it (--bolt; the user's last
-  // word after trying the category's colour and then random colours: "make there only color a darker
-  // amber"). The bolts are drawn under everything in the bar: they pass under the words, which have no box
-  // behind them (asked for the same day), and behind the buttons and the tabs' round icons.
-  function makeBolts(svg, count) {
-    const line = (w, o) => {
-      const p = document.createElementNS(SVGNS, "polyline");
-      p.setAttribute("fill", "none"); p.setAttribute("stroke-width", w); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round"); p.setAttribute("opacity", o);
-      svg.appendChild(p); return p;
-    };
-    const LEN = 84, bolts = [];
-    for (let i = 0; i < count; i++) bolts.push({ pos: -(60 + i * 330 + Math.random() * 260), s: [], total: 0, glow: line(12, .2), mid: line(4.5, 1), hot: line(1.5, .9) });
-    let area = { w: 0, y0: 0, y1: 0 };
-    function route(b) {                                      // a new way through the bar: left to right or right to left, up and down as it pleases
-      const pts = [], tall = area.y1 - area.y0;
-      let x = 0, y = area.y0 + Math.random() * tall;
-      while (x < area.w) {
-        pts.push([x, y]);
-        x += 24 + Math.random() * 46;
-        y = Math.min(area.y1, Math.max(area.y0, y + (Math.random() - .5) * tall * 1.1));
-      }
-      pts.push([area.w, y]);
-      if (Math.random() < .5) pts.reverse();
-      b.glow.style.stroke = b.mid.style.stroke = b.hot.style.stroke = "var(--bolt)";
-      b.s = []; b.total = 0;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const p = pts[i], q = pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(len / 5));
-        for (let k = 0; k < n; k++) b.s.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, b.total + len * k / n]);
-        b.total += len;
-      }
-    }
-    return {
-      set(w, y0, y1) {
-        if (w === area.w && y0 === area.y0 && Math.max(y0 + 1, y1) === area.y1) return;      // the bar did not change: bolts on their way go on
-        area = { w, y0, y1: Math.max(y0 + 1, y1) };
-        bolts.forEach((b) => { b.s = []; });
-      },
-      step() {                                               // one frame
-        if (!area.w) return;
-        for (const b of bolts) {
-          b.pos += 14;
-          if (b.pos >= 0 && !b.s.length) route(b);
-          if (b.pos > b.total + LEN) { b.pos = -(160 + Math.random() * 520); b.s = []; }     // gone: a pause, then another way
-          let out = "";
-          for (const q of b.s) {
-            if (q[2] > b.pos || q[2] < b.pos - LEN) continue;
-            out += q[0].toFixed(1) + "," + (q[1] + (Math.random() - .5) * 6).toFixed(1) + " ";
-          }
-          b.glow.setAttribute("points", out); b.mid.setAttribute("points", out); b.hot.setAttribute("points", out);
-        }
-      },
-    };
-  }
-  const topBolts = makeBolts($("topWire"), 2), tabBolts = makeBolts($("tabWire"), 2);
-  // Where the bolts may go: anywhere in the first row of the top bar, and anywhere in the bottom bar above
-  // the phone's own strip. Also puts the ring, in the category's colour, on the picked tab.
-  function barsLayout() {
-    if (!aliveReady) return;
-    const colour = projectColor(current), head = document.querySelector("header"), nav = $("tabs");
-    const W = head.clientWidth, brand = head.querySelector(".brand");
-    $("topWire").setAttribute("viewBox", `0 0 ${W} ${Math.max(1, head.clientHeight)}`);
-    topBolts.set(W, Math.max(5, brand.offsetTop - 6), brand.offsetTop + brand.offsetHeight + 4);
-    const btns = [...nav.querySelectorAll(".tab")], NW = Math.max(nav.scrollWidth, nav.clientWidth), NH = Math.max(1, nav.clientHeight);
-    $("tabWire").style.width = NW + "px";
-    $("tabWire").setAttribute("viewBox", `0 0 ${NW} ${NH}`);
-    tabCentres = btns.map((b) => { const i = b.querySelector(".ico"); return [b.offsetLeft + i.offsetLeft + i.offsetWidth / 2, b.offsetTop + i.offsetTop + i.offsetHeight / 2]; });
-    const low = btns.length ? btns[0].offsetTop + btns[0].offsetHeight : NH;
-    tabBolts.set(NW, 5, Math.max(12, low - 3));
-    const at = btns.findIndex((b) => b.classList.contains("active")), ring = $("tabRing");
-    ring.classList.toggle("on", at >= 0);
-    if (at >= 0) { ring.style.left = (tabCentres[at][0] - 20) + "px"; ring.style.top = (tabCentres[at][1] - 20) + "px"; ring.style.setProperty("--tc", colour); }
-  }
-  function barsTick() {
-    if (!aliveReady || liveCalm || document.hidden) return;
-    if ([...document.querySelectorAll(".screen")].some((x) => !x.hidden)) return;      // a screen lies over the bars
-    topBolts.step(); tabBolts.step();
-  }
-
   // The Claude bot: asked for on 28 Nov 2026, in place of the Chat button. He lives in the walls of the
   // app, on every screen: most of his body peeks out of the right or the left wall. A press on him opens
   // the chat. He can be dragged: let go of him anywhere and he goes to the nearer side wall, at that
@@ -2935,12 +2850,15 @@
     const b = botX().getBoundingClientRect(), r = BOT.getBoundingClientRect();      // where he is to the eye, also in the middle of his slide
     const sliding = botAnims.some((a) => a.playState === "running");
     botStill();
-    botDown = { x: e.clientX, y: e.clientY, grip: e.clientX - b.left, top: r.top + BOT_HEAD, moved: false, out: false, sink: 0, shown: false, side: botSide };
+    botDown = { x: e.clientX, y: e.clientY, grip: e.clientX - b.left, top: r.top + BOT_HEAD, moved: false, out: false, sink: 0, shown: false, side: botSide,
+                track: [[e.clientX, e.clientY, performance.now()]] };
     try { e.target.setPointerCapture(e.pointerId); } catch {}
     if (sliding) { botDown.moved = true; botCarry(e.clientX, e.clientY); }          // caught in the middle of his slide: he stops in the fingers, where he was
   });
   BOT.addEventListener("pointermove", (e) => {               // he follows the finger
     if (!botDown) return;
+    botDown.track.push([e.clientX, e.clientY, performance.now()]);
+    if (botDown.track.length > 8) botDown.track.shift();
     if (!botDown.moved && Math.hypot(e.clientX - botDown.x, e.clientY - botDown.y) < 10) return;
     botDown.moved = true;
     botCarry(e.clientX, e.clientY);
@@ -2951,8 +2869,10 @@
   // is never cut by the window's edge on the way. v9.5, the user: "when i release him close to the middle he
   // goes to the side too fast": he now starts gently, speeds up, and slows into the wall, and takes about
   // twice as long as before (from the middle of the screen nearly two seconds).
-  function botDrop(slide, sink) {
-    const X = botX(), from = BOT.getBoundingClientRect().left;
+  // A throw (`speed`, pixels in a millisecond): he sets out at the speed he was let go with and slows down
+  // steadily until he is in his place on the wall, so a harder throw gets him there sooner.
+  function botDrop(slide, sink, speed) {
+    const X = botX(), seen = X.getBoundingClientRect();      // where his body is to the eye, before anything changes
     botStill();
     BOT.style.left = ""; BOT.style.right = ""; X.style.transform = ""; X.style.transition = "none";
     botPlace(); botSync();
@@ -2960,16 +2880,16 @@
     try { rest = new DOMMatrixReadOnly(getComputedStyle(X).transform).m41; } catch {}      // how deep he rests in the wall now (it depends on his mood)
     X.style.transition = "";
     if (!slide || liveCalm || !BOT.animate) return;
-    const left = botSide === "left", to = BOT.getBoundingClientRect().left;
-    const q0 = (left ? to - from : from - to) + (sink || 0), N = 32, win = [], body = [];
+    const left = botSide === "left";
+    const q0 = left ? -seen.left : seen.right - window.innerWidth, N = 32, win = [], body = [];      // how far he is past the wall he is going to (below 0: out in the room)
     if (Math.abs(rest - q0) < 1) return;
     for (let i = 0; i <= N; i++) {
-      const t = i / N, q = q0 + (rest - q0) * (t < .5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t));
+      const t = i / N, q = q0 + (rest - q0) * (speed ? 1 - (1 - t) * (1 - t) : t < .5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t));
       win.push({ transform: "translateX(" + ((left ? -1 : 1) * Math.min(q, 0)).toFixed(1) + "px)" + (left ? " scaleX(-1)" : "") });
       body.push({ transform: "translateX(" + Math.max(q, 0).toFixed(1) + "px)" });
     }
     try {
-      const how = { duration: Math.min(2600, 500 + Math.abs(rest - q0) * 8), easing: "linear" };
+      const how = { duration: speed ? Math.min(1600, Math.max(320, 2 * Math.abs(rest - q0) / speed)) : Math.min(2600, 500 + Math.abs(rest - q0) * 8), easing: "linear" };
       botAnims = [BOT.animate(win, how), X.animate(body, how)];
     } catch { botStill(); }
   }
@@ -2978,6 +2898,14 @@
     const d = botDown;
     botDown = null;
     if (!d.moved) { botPress(); return; }
+    // A throw: he was let go out in the room while the finger was still moving fast sideways (more than 550
+    // pixels a second over its last tenth of a second, and more sideways than up or down). He keeps going
+    // that way and ends at that wall, peeking as usual, also when it is the far one.
+    const now = performance.now(), last = d.track[d.track.length - 1], tr = d.track.filter((q) => now - q[2] < 110);
+    let vx = 0, vy = 0;
+    if (tr.length >= 2) { const t = Math.max(16, last[2] - tr[0][2]); vx = (last[0] - tr[0][0]) / t; vy = (last[1] - tr[0][1]) / t; }
+    const thrown = d.sink < 12 && now - last[2] < 70 && Math.abs(vx) >= .55 && Math.abs(vx) > Math.abs(vy) * .7;
+    if (thrown) botSide = vx > 0 ? "right" : "left";
     // Let go anywhere: he goes to the nearer side wall, at this height, and stays there. He hides in the wall
     // (one arm out) only when he was PUSHED into it: let go while he is deeper in the wall than he rests.
     // v9.5, the user: "when i release him next to the sides he is cut": before, a finger within 26px of the
@@ -2986,18 +2914,16 @@
     const [min, max] = botRange(), top = (parseFloat(BOT.style.top) || 0) + BOT_HEAD;
     botY = Math.min(1, Math.max(0, (top - min) / (max - min))); botPlaced = true;
     ls.set("cn.botSpot", JSON.stringify({ side: botSide, y: Math.round(botY * 1000) / 1000 }));
-    botAway = d.sink >= (d.out ? 30 : 40); ls.set("cn.botAway", botAway ? "1" : "");
-    haptic(); botDrop(true, d.sink);
+    botAway = !thrown && d.sink >= (d.out ? 30 : 40); ls.set("cn.botAway", botAway ? "1" : "");
+    haptic(); botDrop(true, d.sink, thrown ? Math.abs(vx) : 0);
   });
   BOT.addEventListener("pointercancel", () => { if (!botDown) return; botSide = botDown.side; botDown = null; botDrop(false); });
   BOT.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); botPress(); } });
   ["touchstart", "touchmove", "touchend"].forEach((n) => BOT.addEventListener(n, (e) => e.stopPropagation(), { passive: true }));     // a swipe on him is his, not the page's
   aliveReady = true;
   new MutationObserver(botSync).observe($("chat"), { attributes: true, attributeFilter: ["hidden"] });
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => barsLayout()); ro.observe(document.querySelector("header")); ro.observe($("tabs")); }
-  window.addEventListener("resize", () => { botPlace(); barsLayout(); });
-  botPlace(); botSync(); barsLayout();
-  setInterval(barsTick, 60);
+  window.addEventListener("resize", () => { botPlace(); });
+  botPlace(); botSync();
   setInterval(botWalk, 1000);
   $("chatBack").onclick = closeChat;
   // A photo is made smaller before it is sent: at most 1600 pixels a side, as a JPEG. Also a tiny copy to show in the chat.
