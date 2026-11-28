@@ -1214,7 +1214,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.8";
+  const APP_VERSION = "9.9";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2831,6 +2831,7 @@
   // carries him by the place it took hold of him. In the open he follows the finger. At a wall his body stops
   // and what the finger goes on is how deep he is pushed into it ("sink"; at rest he is 26 deep, hidden 58).
   // He faces the nearer wall while he is carried, so his window (#bot) never leaves the screen.
+  const BOT_THROW = .9;                                      // how fast the finger must still be moving when it lets go, pixels in a millisecond, for a throw (v9.9: "more force"; it was .55)
   const BOT_W = 78, BOT_WIN = 130, BOT_DEEP = 58;            // his body (.botx), his window (#bot), and how deep he hides
   const botX = () => BOT.firstElementChild;
   const botStill = () => { botAnims.forEach((a) => { try { a.cancel(); } catch {} }); botAnims = []; };
@@ -2890,7 +2891,10 @@
       body.push({ transform: "translateX(" + Math.max(q, 0).toFixed(1) + "px)" });
     }
     try {
-      const how = { duration: speed ? Math.min(1600, Math.max(320, 2 * far / speed)) : Math.min(2600, 500 + far * 8), easing: "linear" };
+      // v9.9, the user after trying the throw on the phone: he should slide "slower" (he flew across in a third to
+      // half a second). A thrown bot now glides: 5 x the way / the speed instead of 2 x, and never less than 0.9 of
+      // a second, so across the screen it takes about one to two seconds, a harder throw still being the quicker.
+      const how = { duration: speed ? Math.min(2600, Math.max(900, 5 * far / speed)) : Math.min(2600, 500 + far * 8), easing: "linear" };
       botAnims = [BOT.animate(win, how), X.animate(body, how)];
     } catch { botStill(); }
   }
@@ -2899,7 +2903,7 @@
     const d = botDown;
     botDown = null;
     if (!d.moved) { botPress(); return; }
-    // A throw: he was let go out in the room while the finger was still moving fast (more than 550 pixels a
+    // A throw: he was let go out in the room while the finger was still moving fast (more than 900 pixels a
     // second over its last tenth of a second). v9.8, the user: "the moment(um) should slide him to where i
     // swang (diagonal straight...)": he keeps going the way of the swing, in a straight line. A swing that
     // points at a wall (also the far one, also at a slant) takes him to the place on that wall where its line
@@ -2909,7 +2913,7 @@
     const now = performance.now(), last = d.track[d.track.length - 1], tr = d.track.filter((q) => now - q[2] < 110);
     let vx = 0, vy = 0;
     if (tr.length >= 2) { const t = Math.max(16, last[2] - tr[0][2]); vx = (last[0] - tr[0][0]) / t; vy = (last[1] - tr[0][1]) / t; }
-    const speed = Math.hypot(vx, vy), thrown = d.sink < 12 && now - last[2] < 70 && speed >= .55;
+    const speed = Math.hypot(vx, vy), thrown = d.sink < 12 && now - last[2] < 70 && speed >= BOT_THROW;
     const aimed = thrown && Math.abs(vx) >= .2 && Math.abs(vx) >= Math.abs(vy) * .4;      // the swing points at a wall
     if (aimed) botSide = vx > 0 ? "right" : "left";
     let fly = 0;                                               // how far up (below 0) or down the throw takes him
