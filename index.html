@@ -695,6 +695,94 @@
            color: var(--fg); text-decoration: none; font-weight: 600; }
   .igrow span.u { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .igrow .go { color: var(--muted); font-size: 12px; font-weight: 600; flex: 0 0 auto; }
+
+  /* ---- v9.2: the app comes alive (asked for on 28 Nov 2026) --------------------------------
+     Electricity inside the two bars (it passes under the words: nothing has a box behind it), the
+     tabs as round icons with a ring on the picked one, round messages with a look per kind, and the
+     Claude bot that lives in the walls of the app. */
+  :root { --bolt: #c97a00; }                                               /* the one colour of the bolts: a darker amber than --accent */
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bolt: #b45309; } }
+  :root[data-theme="light"] { --bolt: #b45309; }
+  .wire { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: hidden; }
+  header > :not(.wire) { position: relative; z-index: 1; }
+  nav.tabs { padding-top: 5px; }
+  #tabBtns { display: contents; }
+  .tab { z-index: 1; gap: 2px; padding: 2px 4px; }
+  .tab .ico { width: 34px; height: 34px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--line);
+              transition: border-color .15s, color .15s, transform .3s cubic-bezier(.2, 1.4, .4, 1); }
+  .tab.active .ico { background: color-mix(in srgb, var(--tc, var(--accent)) 14%, var(--bg)); border-color: transparent; transform: scale(1.06); }
+  .tab.just .ico svg { animation: tabPick .5s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes tabPick { from { transform: scale(.55) rotate(-16deg); } }
+  #tabRing { position: absolute; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--tc, var(--accent)); pointer-events: none;
+             opacity: 0; transition: left .38s cubic-bezier(.2, .9, .3, 1), border-color .3s; }
+  #tabRing.on { opacity: 1; }
+  /* messages: round, an icon and a colour for each kind, and they slide in one after another */
+  .msg { display: flex; gap: 12px; align-items: flex-start; border-radius: 22px; padding: 13px 16px 13px 13px; }
+  .msg .kico { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+               background: color-mix(in srgb, var(--kc, var(--accent)) 15%, transparent); color: var(--kc, var(--accent)); }
+  .msg .kico svg { width: 20px; height: 20px; }
+  .msg .mtxt { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .msg.in { animation: msgIn .45s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+  @keyframes msgIn { from { opacity: 0; transform: translateX(-22px); } }
+  /* The Claude bot. Built from boxes in real 3D (CSS), so he can turn. He peeks out of the right or
+     the left wall; .away = pushed into the wall with one arm left out; .duck = moving to another place.
+     His mood (m-peek, m-work, m-ask, m-win, m-sleep) changes his face and what he does. */
+  #chat { z-index: 16; }
+  #bot { position: fixed; right: 0; z-index: 18; width: 78px; height: 88px; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; outline: none; }
+  #bot.left { right: auto; left: 0; transform: scaleX(-1); }
+  #bot .botx { position: absolute; inset: 0; perspective: 420px; transform: translateX(26px); transition: transform .55s cubic-bezier(.2, 1.2, .4, 1); }
+  #bot.m-work .botx, #bot.m-ask .botx, #bot.m-win .botx { transform: translateX(8px); }
+  #bot.away .botx { transform: translateX(58px); }
+  #bot.duck .botx { transform: translateX(96px); transition: transform .36s ease-in; }
+  #bot.drag .botx { transform: none; transition: none; }                  /* in the user's fingers: all of him shows, and he follows the finger */
+  #bot.away::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 46px; }      /* his arm is small: a wider place to catch it */
+  #bot .bb3, #bot .bspin, #bot .bjump, #bot .bcb { position: absolute; transform-style: preserve-3d; }
+  #bot .bb3 { inset: 0; transform: rotateX(-9deg) rotateY(-12deg); }
+  #bot .bspin { inset: 0; animation: botSway 3.4s ease-in-out infinite; }
+  @keyframes botSway { 0%, 100% { transform: rotateY(-7deg); } 50% { transform: rotateY(9deg); } }
+  #bot .bjump { left: 50%; top: 50%; animation: botBob 2.4s ease-in-out infinite; }
+  @keyframes botBob { 50% { transform: translateY(-3px); } }
+  #bot .bcb i { position: absolute; display: block; left: 0; top: 0; border-radius: 3px; }
+  #bot .beye { position: absolute; top: 9px; width: 7px; height: 11px; border-radius: 3.5px; background: #1b1207; animation: botBlink 4s infinite; }
+  #bot .beye u { position: absolute; left: 1px; top: 1px; width: 2.5px; height: 3.5px; border-radius: 1.5px; background: #fff; }
+  @keyframes botBlink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+  #bot .bbrow { position: absolute; top: 4px; width: 8px; height: 0; border-top: 2.5px solid #1b1207; border-radius: 2px; display: none; }
+  #bot .bmouth { position: absolute; left: 18px; top: 23px; width: 10px; height: 5px; border-bottom: 2.5px solid #1b1207; border-radius: 0 0 8px 8px; }
+  #bot .bth, #bot .bal, #bot .bsp, #bot .bzz { position: absolute; display: none; }
+  #bot .bth { left: -14px; top: -38px; gap: 5px; }
+  #bot .bth span { width: 6px; height: 6px; border-radius: 50%; background: var(--info); animation: botDot 1s ease-in-out infinite; }
+  #bot .bth span:nth-child(2) { animation-delay: .15s; } #bot .bth span:nth-child(3) { animation-delay: .3s; }
+  @keyframes botDot { 50% { transform: translateY(-5px); } }
+  #bot .bal { left: -2px; top: -48px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #412402; font-size: 13px; font-weight: 800; text-align: center; line-height: 20px; }
+  #bot .bsp span { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: botPop .6s ease-out infinite; }
+  @keyframes botPop { from { transform: scale(.2); } to { transform: scale(1.6); opacity: 0; } }
+  #bot .bzz { left: 8px; top: -44px; color: var(--muted); font-size: 12px; font-weight: 700; }
+  #bot .bzz span { display: inline-block; animation: botZ 2.4s ease-in-out infinite; }
+  #bot .bzz span:nth-child(2) { animation-delay: .5s; font-size: 14px; }
+  @keyframes botZ { 0% { transform: translateY(6px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-8px); opacity: 0; } }
+  #bot.left .bal, #bot.left .bzz { transform: scaleX(-1); }                /* he is mirrored on the left wall: the "!" and the "z" are not */
+  #bot.away .bspin, #bot.away .bjump { animation: none; }
+  #bot.away .barmL { animation: botWig 3s ease-in-out infinite; transform-origin: 100% 50%; }
+  @keyframes botWig { 0%, 60%, 100% { transform: rotateZ(0); } 68%, 84% { transform: rotateZ(32deg); } 76%, 92% { transform: rotateZ(-24deg); } }
+  #bot.m-work .bth { display: flex; }
+  #bot.m-work .beye { height: 5px; top: 13px; animation: none; } #bot.m-work .beye u { display: none; }
+  #bot.m-work .bmouth { width: 8px; left: 19px; height: 0; border-radius: 2px; }
+  #bot.m-ask .bal { display: block; }
+  #bot.m-ask:not(.away) .barmL { animation: botWave .6s ease-in-out infinite; transform-origin: 100% 50%; }
+  @keyframes botWave { 0%, 100% { transform: rotateZ(28deg); } 50% { transform: rotateZ(72deg); } }
+  #bot.m-ask .beye { height: 13px; top: 8px; width: 8px; } #bot.m-ask .bbrow { display: block; }
+  #bot.m-ask .bmouth { left: 20px; top: 23px; width: 6px; height: 6px; border: 2.5px solid #1b1207; border-radius: 50%; }
+  #bot.m-win .bsp { display: block; }
+  #bot.m-win .beye { height: 5px; width: 9px; background: none; border-top: 3px solid #1b1207; border-radius: 8px 8px 0 0; animation: none; } #bot.m-win .beye u { display: none; }
+  #bot.m-win .bmouth { left: 15px; top: 21px; width: 16px; height: 9px; border: 0; background: #1b1207; border-radius: 2px 2px 10px 10px; }
+  #bot.m-win:not(.away) .bjump { animation: botJump .55s ease-in-out infinite; }
+  #bot.m-win:not(.away) .barmL { transform-origin: 100% 50%; transform: rotateZ(60deg); } #bot.m-win:not(.away) .barmR { transform-origin: 0 50%; transform: rotateZ(-60deg); }
+  @keyframes botJump { 0%, 100% { transform: translateY(0) rotateZ(-4deg); } 50% { transform: translateY(-11px) rotateZ(4deg); } }
+  #bot.m-sleep .bzz { display: block; }
+  #bot.m-sleep .beye { height: 0; top: 15px; width: 8px; background: none; border-top: 2.5px solid #1b1207; border-radius: 2px; animation: none; } #bot.m-sleep .beye u { display: none; }
+  #bot.m-sleep .bmouth { width: 6px; left: 20px; height: 0; border-radius: 2px; }
+  #bot.m-sleep .bspin { animation: none; } #bot.m-sleep .bjump { animation: botBob 4s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .msg.in, .tab.just .ico svg, #bot * { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -801,6 +889,7 @@
 })();
 </script>
 <header>
+  <svg id="topWire" class="wire" preserveAspectRatio="none" aria-hidden="true"></svg>
   <img src="icons/logo.svg" alt="" width="40" height="40">
   <div class="brand">
     <h1 id="tabTitle">Stocks</h1>
@@ -850,7 +939,7 @@
   <div id="empty" class="empty" hidden></div>
 </main>
 
-<nav id="tabs" class="tabs" aria-label="Projects"></nav>
+<nav id="tabs" class="tabs" aria-label="Projects"><svg id="tabWire" class="wire" preserveAspectRatio="none" aria-hidden="true"></svg><div id="tabRing" aria-hidden="true"></div><div id="tabBtns"></div></nav>
 
 <section id="board" class="screen" hidden aria-label="Stocks board">
   <div class="bar">
@@ -960,20 +1049,6 @@
   <div id="notesList"></div>
   <p class="note">Your notes stay on this phone only. Claude reads a note only when you press "Send to Claude" on it. That note then moves to the chat, where "Send back" returns it.</p>
 </section>
-<section id="chat" class="screen" hidden aria-label="Chat with Claude">
-  <div class="bar">
-    <button class="iconbtn" id="chatBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
-    <div class="ctitle"><h2>Chat</h2><div id="chatStat" class="cstat" role="status" hidden></div><div id="chatOthers" class="cothers" role="status" hidden></div></div>
-    <span id="chatState" class="sub"></span>
-  </div>
-  <div id="chatList"></div>
-  <div id="chatEditBar" class="ceditbar" hidden><span>Changing your message</span><button type="button" id="chatEditNo">Cancel</button></div>
-  <form id="chatForm" class="chatform" hidden>
-    <label class="cbtn" aria-label="Send a photo"><input id="chatPhoto" type="file" accept="image/*" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4Z"/><circle cx="12" cy="13.2" r="3.4"/></svg></label>
-    <textarea id="chatText" rows="1" maxlength="4000" placeholder="Write to Claude…" aria-label="Your message"></textarea>
-    <button type="submit" class="cbtn send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
-  </form>
-</section>
 <div id="chainBar" class="chainbar" hidden>
   <button type="button" id="chainCancel" class="ghost">Cancel</button>
   <div class="cb"><b id="chainCount"></b><span id="chainHint"></span></div>
@@ -1008,6 +1083,20 @@
   <p class="note" style="margin-top:14px;">Your lists are read on this phone only. They are not sent anywhere.</p>
 </section>
 
+<section id="chat" class="screen" hidden aria-label="Chat with Claude">
+  <div class="bar">
+    <button class="iconbtn" id="chatBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+    <div class="ctitle"><h2>Chat</h2><div id="chatStat" class="cstat" role="status" hidden></div><div id="chatOthers" class="cothers" role="status" hidden></div></div>
+    <span id="chatState" class="sub"></span>
+  </div>
+  <div id="chatList"></div>
+  <div id="chatEditBar" class="ceditbar" hidden><span>Changing your message</span><button type="button" id="chatEditNo">Cancel</button></div>
+  <form id="chatForm" class="chatform" hidden>
+    <label class="cbtn" aria-label="Send a photo"><input id="chatPhoto" type="file" accept="image/*" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4Z"/><circle cx="12" cy="13.2" r="3.4"/></svg></label>
+    <textarea id="chatText" rows="1" maxlength="4000" placeholder="Write to Claude…" aria-label="Your message"></textarea>
+    <button type="submit" class="cbtn send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+  </form>
+</section>
 <div id="tradeBg" class="sheet-bg" hidden></div>
 <section id="trade" class="sheet" hidden aria-label="Demo trade">
   <div class="grab"></div>
@@ -1026,6 +1115,7 @@
   <p class="note">Pretend money. Nothing is bought or sold for real.</p>
 </section>
 
+<div id="bot" role="button" tabindex="0" aria-label="Claude. Press to open the chat" hidden></div>
 <div id="pop" class="pop" hidden>
   <div id="popLift" class="poplift"></div>
   <div id="popMenu" class="popmenu" role="menu" aria-label="Stock options"></div>
@@ -1110,7 +1200,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.1";
+  const APP_VERSION = "9.2";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1188,6 +1278,38 @@
   // so nothing that sends messages has to change.
   const LABELS = { "Instagram": "FollowBack" };
   const label = (p) => LABELS[p] || p;
+  // v9.2: every kind of message has its own icon and colour in the list (see msgKind).
+  const MSG_ICONS = {
+    up: ICONS["Stocks"],
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 7 9 13 13 9 21 17"/><polyline points="15 17 21 17 21 11"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 1 1 12 0c0 4.5 2 5.5 2 7H4c0-1.500 2-2.500 2-7z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
+    coin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M14.500 9.500c-.5-.8-1.400-1.200-2.500-1.200-1.500 0-2.500.7-2.500 1.800 0 2.600 5 1.200 5 3.900 0 1.100-1 1.800-2.500 1.800-1.200 0-2.100-.5-2.600-1.300M12 6.500v11"/></svg>',
+    update: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.500-4M5 3.500V7.500h4"/><path d="M4 13a8 8 0 0 0 14.500 4M19 20.500V16.500h-4"/></svg>',
+    ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.500a2.400 2.400 0 1 1 3.500 2.100c-.8.500-1.200 1-1.200 1.900"/><path d="M12 16.800v.1"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12.5 10 17.5 19 7"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2 6.200L20 11l-6 1.800L12 19l-2-6.200L4 11l6-1.800z"/></svg>',
+    users: ICONS["Instagram"],
+  };
+  function msgKind(m) {                                      // [icon, colour] by where the message is from and what its title says
+    const t = String(m.title || "").toLowerCase(), p = m.project;
+    if (m.ask && m.ask.id) return ["ask", "var(--accent)"];
+    if (p === "Stocks") {
+      if (/[?&]open=demo\b/.test(m.url || "") || /\bdemo\b/.test(t)) return ["coin", "var(--violet)"];
+      if (/dip|down|fell|drop|lost|lower/.test(t)) return ["down", "var(--danger)"];
+      if (/open|close/.test(t)) return ["bell", "var(--info)"];
+      return ["up", "var(--ok)"];
+    }
+    if (p === "Claude News") {
+      if (/^new\b|update|version/.test(t)) return ["update", "var(--info)"];
+      if (/needs your|waiting/.test(t)) return ["ask", "var(--accent)"];
+      if (/answered|finished|done|ready/.test(t)) return ["check", "var(--ok)"];
+      return ["spark", "var(--accent)"];
+    }
+    if (p === "Instagram") return ["users", "#e1306c"];
+    return ["spark", projectColor(p)];
+  }
+  const feedShown = new Set();                               // the messages that are in the list already: only new ones slide in
+  let feedFor = "", tabJust = false;
   function tabIcon(p) { return ICONS[p] || `<span class="letter">${esc(p.trim()[0] || "?").toUpperCase()}</span>`; }
   // How long ago a message was sent: right now, 1 to 59 minutes, 1 to 23 hours, then 1 day
   // (a message deletes itself when it is 48 hours old).
@@ -1666,9 +1788,9 @@
     const all = deduped();
     if (!tabs.includes(current)) current = tabs[0];
     // tabs
-    $("tabs").innerHTML = tabs.map((p) => {
+    $("tabBtns").innerHTML = tabs.map((p) => {
       const n = unread(all, p);
-      return `<button class="tab${p === current ? " active" : ""}" data-p="${esc(p)}" style="--tc:${projectColor(p)}">
+      return `<button class="tab${p === current ? " active" + (tabJust ? " just" : "") : ""}" data-p="${esc(p)}" style="--tc:${projectColor(p)}">
         <span class="ico">${tabIcon(p)}</span><span>${esc(label(p))}</span>${n && p !== current ? `<span class="badge">${n}</span>` : ""}</button>`;
     }).join("");
     $("tabs").querySelectorAll(".tab").forEach((b) => b.onclick = () => selectTab(b.dataset.p));
@@ -1676,28 +1798,36 @@
     const shown = all.filter((m) => m.project === current);
     $("tabTitle").textContent = label(current);
     $("boardBtn").hidden = $("demoBtn").hidden = current !== "Stocks";
-    document.querySelector("header").classList.toggle("three", current === "Stocks" || current === "Claude News");
+    document.querySelector("header").classList.toggle("three", current === "Stocks");
     $("igBtn").hidden = current !== "Instagram";
     $("notesBtn").hidden = current !== "Claude News";
-    $("chatBtn").hidden = current !== "Claude News";
+    $("chatBtn").hidden = true;                              // v9.2: the Claude bot opens the chat, from every screen
     notesBadge(); renderMarket();
     const head = $("tabTitle");                              // a long name gets smaller letters instead of being cut
     head.style.fontSize = "";
     for (let f = 23; head.scrollWidth > head.clientWidth && f >= 15; f--) head.style.fontSize = f + "px";
     $("tabCount").textContent = shown.length ? `${shown.length} message${shown.length === 1 ? "" : "s"}` : "";
-    let html = "", lastDay = "";
+    let html = "", lastDay = "", fresh = 0;
+    if (feedFor !== current) { feedFor = current; feedShown.clear(); }      // another category: its messages all slide in
     for (const m of shown) {
       const day = dayLabel(m.time);
       if (day !== lastDay) { html += `<li class="day">${day}</li>`; lastDay = day; }
-      html += `<li class="msg" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(m.title)}">
-        <div class="meta"><span><span class="dot" style="--pc:${projectColor(m.project)}"></span>${esc(label(m.project))}</span><span data-ago="${m.time}">${fmtAgo(m.time)}</span></div>
+      const kind = msgKind(m), slide = !feedShown.has(m.id);
+      feedShown.add(m.id);
+      html += `<li class="msg${slide ? " in" : ""}" style="--kc:${kind[1]}${slide ? ";--i:" + Math.min(fresh++, 7) : ""}" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(m.title)}">
+        <span class="kico" aria-hidden="true">${MSG_ICONS[kind[0]]}</span>
+        <div class="mtxt">
+        <div class="meta"><span>${esc(label(m.project))}</span><span data-ago="${m.time}">${fmtAgo(m.time)}</span></div>
         <div class="title">${esc(m.title)}</div>
         ${m.body ? `<div class="body">${esc(m.body)}</div>` : ""}
         ${askOf(m) ? `<div class="asktag">${answers[m.ask.id] ? "You answered: " + esc(answers[m.ask.id].text) : "Claude is waiting: tap to answer"}</div>` : ""}
         ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">Open link</a>` : ""}
+        </div>
       </li>`;
     }
     $("feed").innerHTML = html;
+    tabJust = false;
+    barsLayout();
     $("feed").querySelectorAll(".msg").forEach((li) => {
       const open = (e) => {
         if (e.target.closest("a")) return;                               // the message's own link
@@ -1713,7 +1843,7 @@
     const newest = shown.length ? shown[0].time : 0;
     if (newest > (seen[current] || 0)) { seen[current] = newest; ls.set("cn.seen", JSON.stringify(seen)); }
   }
-  function selectTab(p) { current = p; ls.set("cn.tab", p); render(); window.scrollTo({ top: 0 }); }
+  function selectTab(p) { tabJust = p !== current; current = p; ls.set("cn.tab", p); render(); window.scrollTo({ top: 0 }); }
   // ---- an opened message: its full text and the exact time it was sent --------
   let openMsgId = null;
   function fillMsgTimes(m) {
@@ -2335,7 +2465,10 @@
   document.addEventListener("visibilitychange", () => { if ($("chat").hidden || $("chatForm").hidden) return; if (document.hidden) chatGone(); else chatLook(true); });      // back in the app: ask for the list again
   window.addEventListener("pagehide", () => { if (!$("chat").hidden && !$("chatForm").hidden) chatGone(); });
   function chatStatSet(s, what, when) {                      // also: does the list end with "Working on that"?
+    const was = chatStat.s;
     chatStat = { s, what: what || "", t: when || Date.now() };
+    if (botPcOff && chatStat.t > botPcOff) { botPcOff = 0; ls.set("cn.botPcOff", ""); }      // the computer spoke: it is on
+    if (was === "working" && s === "free" && Date.now() - chatStat.t < 60000) botCheer();    // Claude finished what it was working on
     ls.set("cn.chatStat", JSON.stringify(chatStat));
     chatThinking = s === "working" || s === "ok" || s === "pcask";
     chatStatShow(); chatDot();
@@ -2343,7 +2476,7 @@
   // v8.9: an amber dot on the Chat button while Claude in the Phone chat waits for your answer (asked for on
   // 28 Nov 2026, in place of the notification "Claude phone needs your answer"). A question older than 12 hours
   // no longer counts.
-  function chatDot() { $("chatBtn").classList.toggle("needs", chatStat.s === "ask" && Date.now() - (chatStat.t || 0) < 12 * 3600000); }
+  function chatDot() { $("chatBtn").classList.toggle("needs", chatStat.s === "ask" && Date.now() - (chatStat.t || 0) < 12 * 3600000); botSync(); }
   // The chat screen is closed, so nothing listens to the chat. To know that Claude asked meanwhile, the app
   // reads what came on the chat's channel since the chat was last open (when the app starts, when it comes to
   // the front, and once a minute while it is open) and goes by the last thing there. Nothing is marked as
@@ -2399,7 +2532,8 @@
   }
   // Is the PC on, and is the chat open on it? "ready", "busy" (open, and Claude is working on a message), "closed" (on, but no chat
   // is open), "off", or "offline" (this phone has no connection).
-  async function chatAskPc(needKey) {
+  async function chatAskPc(needKey) { const r = await chatAskPc0(needKey); botSeesPc(r); return r; }
+  async function chatAskPc0(needKey) {
     const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), since = Math.floor(Date.now() / 1000) - 3;
     try {
       const r = await fetch(`${C.ntfy}/${C.topic}-commands`, { method: "POST", headers: { "Title": "chat-hello" }, body: JSON.stringify({ type: "chat-hello", id, time: Date.now(), needKey: !!needKey }) });
@@ -2596,6 +2730,220 @@
   }
   function closeChat() { if (!$("chatForm").hidden) chatGone(); chatStop(); chatEditStop(); closeScreen("chat"); $("chat").style.top = $("chat").style.height = $("chat").style.bottom = ""; $("chat").classList.remove("kb"); }
   $("chatBtn").onclick = openChat;
+
+  // ---- v9.2: the app comes alive --------------------------------------------------------------
+  // (`var`: render() and the chat code may run before this part of the file has, and must not trip.)
+  var aliveReady = false, botAway = false, botPcOff = 0, botCheerAt = 0, botSide = "right", botY = .42, botPlaced = false, botSliding = false, botAnim = null, botDuck = false, botMoodNow = "", botNextWalk = 0, botDown = null, tabCentres = [];
+  const liveCalm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const SVGNS = "http://www.w3.org/2000/svg";
+  // Electricity inside a bar. There is no wire and no fixed way: every bolt makes up its own crooked way
+  // through the bar, from one side to the other, crackles along it, and is gone; after a short pause the
+  // next one takes another way (the user asked for that on 28 Nov 2026: "dont have a pathway for the lines
+  // and make them go randomly around the bar"). `count` bolts at most at one time. The colour: every
+  // bolt, in every category, is one darker amber all through, with no white in it (--bolt; the user's last
+  // word after trying the category's colour and then random colours: "make there only color a darker
+  // amber"). The bolts are drawn under everything in the bar: they pass under the words, which have no box
+  // behind them (asked for the same day), and behind the buttons and the tabs' round icons.
+  function makeBolts(svg, count) {
+    const line = (w, o) => {
+      const p = document.createElementNS(SVGNS, "polyline");
+      p.setAttribute("fill", "none"); p.setAttribute("stroke-width", w); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round"); p.setAttribute("opacity", o);
+      svg.appendChild(p); return p;
+    };
+    const LEN = 84, bolts = [];
+    for (let i = 0; i < count; i++) bolts.push({ pos: -(60 + i * 330 + Math.random() * 260), s: [], total: 0, glow: line(12, .2), mid: line(4.5, 1), hot: line(1.5, .9) });
+    let area = { w: 0, y0: 0, y1: 0 };
+    function route(b) {                                      // a new way through the bar: left to right or right to left, up and down as it pleases
+      const pts = [], tall = area.y1 - area.y0;
+      let x = 0, y = area.y0 + Math.random() * tall;
+      while (x < area.w) {
+        pts.push([x, y]);
+        x += 24 + Math.random() * 46;
+        y = Math.min(area.y1, Math.max(area.y0, y + (Math.random() - .5) * tall * 1.1));
+      }
+      pts.push([area.w, y]);
+      if (Math.random() < .5) pts.reverse();
+      b.glow.style.stroke = b.mid.style.stroke = b.hot.style.stroke = "var(--bolt)";
+      b.s = []; b.total = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i], q = pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(len / 5));
+        for (let k = 0; k < n; k++) b.s.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, b.total + len * k / n]);
+        b.total += len;
+      }
+    }
+    return {
+      set(w, y0, y1) {
+        if (w === area.w && y0 === area.y0 && Math.max(y0 + 1, y1) === area.y1) return;      // the bar did not change: bolts on their way go on
+        area = { w, y0, y1: Math.max(y0 + 1, y1) };
+        bolts.forEach((b) => { b.s = []; });
+      },
+      step() {                                               // one frame
+        if (!area.w) return;
+        for (const b of bolts) {
+          b.pos += 14;
+          if (b.pos >= 0 && !b.s.length) route(b);
+          if (b.pos > b.total + LEN) { b.pos = -(160 + Math.random() * 520); b.s = []; }     // gone: a pause, then another way
+          let out = "";
+          for (const q of b.s) {
+            if (q[2] > b.pos || q[2] < b.pos - LEN) continue;
+            out += q[0].toFixed(1) + "," + (q[1] + (Math.random() - .5) * 6).toFixed(1) + " ";
+          }
+          b.glow.setAttribute("points", out); b.mid.setAttribute("points", out); b.hot.setAttribute("points", out);
+        }
+      },
+    };
+  }
+  const topBolts = makeBolts($("topWire"), 2), tabBolts = makeBolts($("tabWire"), 2);
+  // Where the bolts may go: anywhere in the first row of the top bar, and anywhere in the bottom bar above
+  // the phone's own strip. Also puts the ring, in the category's colour, on the picked tab.
+  function barsLayout() {
+    if (!aliveReady) return;
+    const colour = projectColor(current), head = document.querySelector("header"), nav = $("tabs");
+    const W = head.clientWidth, brand = head.querySelector(".brand");
+    $("topWire").setAttribute("viewBox", `0 0 ${W} ${Math.max(1, head.clientHeight)}`);
+    topBolts.set(W, Math.max(5, brand.offsetTop - 6), brand.offsetTop + brand.offsetHeight + 4);
+    const btns = [...nav.querySelectorAll(".tab")], NW = Math.max(nav.scrollWidth, nav.clientWidth), NH = Math.max(1, nav.clientHeight);
+    $("tabWire").style.width = NW + "px";
+    $("tabWire").setAttribute("viewBox", `0 0 ${NW} ${NH}`);
+    tabCentres = btns.map((b) => { const i = b.querySelector(".ico"); return [b.offsetLeft + i.offsetLeft + i.offsetWidth / 2, b.offsetTop + i.offsetTop + i.offsetHeight / 2]; });
+    const low = btns.length ? btns[0].offsetTop + btns[0].offsetHeight : NH;
+    tabBolts.set(NW, 5, Math.max(12, low - 3));
+    const at = btns.findIndex((b) => b.classList.contains("active")), ring = $("tabRing");
+    ring.classList.toggle("on", at >= 0);
+    if (at >= 0) { ring.style.left = (tabCentres[at][0] - 20) + "px"; ring.style.top = (tabCentres[at][1] - 20) + "px"; ring.style.setProperty("--tc", colour); }
+  }
+  function barsTick() {
+    if (!aliveReady || liveCalm || document.hidden) return;
+    if ([...document.querySelectorAll(".screen")].some((x) => !x.hidden)) return;      // a screen lies over the bars
+    topBolts.step(); tabBolts.step();
+  }
+
+  // The Claude bot: asked for on 28 Nov 2026, in place of the Chat button. He lives in the walls of the
+  // app, on every screen: most of his body peeks out of the right or the left wall. A press on him opens
+  // the chat. He can be dragged: let go of him anywhere and he goes to the nearer side wall, at that
+  // height, and stays there (cn.botSpot; "let me move the bot (ONLY TO THE SIDES OF THE SCREEN) to wherever
+  // i want him to be", 28 Nov 2026). Until he has been put somewhere he ducks in now and then and comes out
+  // somewhere else. A short swipe towards his wall pushes him in; one arm stays out and wiggles every few
+  // seconds, and a press or a pull on it brings him back.
+  // His mood follows what the chat knows (chatStat): working, needs your answer (he waves, and comes out
+  // of hiding for a new question), a short cheer when Claude finishes, asleep when the computer did not answer.
+  const BOT = $("bot");
+  function botPart(w, h, d, x, y, z, c, cls, inner) {         // a box: its middle at x, y, z; c = front, sides, top, bottom
+    let t = `<div class="bcb ${cls || ""}" style="width:${w}px;height:${h}px;left:${x - w / 2}px;top:${y - h / 2}px;${z ? `transform:translateZ(${z}px)` : ""}">`;
+    t += `<i style="width:${w}px;height:${h}px;background:${c[0]};transform:translateZ(${d / 2}px)">${inner || ""}</i>`;
+    t += `<i style="width:${w}px;height:${h}px;background:${c[1]};transform:rotateY(180deg) translateZ(${d / 2}px)"></i>`;
+    t += `<i style="width:${d}px;height:${h}px;left:${(w - d) / 2}px;background:${c[1]};transform:rotateY(90deg) translateZ(${w / 2}px)"></i>`;
+    t += `<i style="width:${d}px;height:${h}px;left:${(w - d) / 2}px;background:${c[1]};transform:rotateY(-90deg) translateZ(${w / 2}px)"></i>`;
+    t += `<i style="width:${w}px;height:${d}px;top:${(h - d) / 2}px;background:${c[2]};transform:rotateX(90deg) translateZ(${h / 2}px)"></i>`;
+    t += `<i style="width:${w}px;height:${d}px;top:${(h - d) / 2}px;background:${c[3]};transform:rotateX(-90deg) translateZ(${h / 2}px)"></i>`;
+    return t + "</div>";
+  }
+  (() => {
+    const B = ["#f08242", "#c9642c", "#ffa468", "#a8501f"], L = ["#d06a30", "#9a4a1f", "#e58246", "#7d3a16"];
+    const face = `<b class="bbrow" style="left:10px"></b><b class="bbrow" style="left:28px"></b><b class="beye" style="left:11px"><u></u></b><b class="beye" style="left:28px"><u></u></b><b class="bmouth"></b>`;
+    BOT.innerHTML = `<div class="botx"><div class="bb3"><div class="bspin"><div class="bjump">`
+      + botPart(8, 12, 8, -15, 22, 9, L) + botPart(8, 12, 8, 15, 22, 9, L) + botPart(8, 12, 8, -15, 22, -9, L) + botPart(8, 12, 8, 15, 22, -9, L)
+      + botPart(17, 8, 8, -31, 3, 6, L, "barmL") + botPart(17, 8, 8, 31, 3, 6, L, "barmR")
+      + botPart(46, 34, 30, 0, 0, 0, B, "", face)
+      + `<div class="bth"><span></span><span></span><span></span></div><div class="bal">!</div><div class="bzz"><span>z</span><span>z</span></div>`
+      + `<div class="bsp"><span style="left:-38px;top:-28px"></span><span style="left:32px;top:-32px;animation-delay:.2s"></span><span style="left:-2px;top:-42px;animation-delay:.35s"></span><span style="left:40px;top:8px;animation-delay:.1s"></span><span style="left:-44px;top:10px;animation-delay:.45s"></span></div>`
+      + `</div></div></div></div>`;
+  })();
+  botAway = ls.get("cn.botAway", "") === "1"; botPcOff = Number(ls.get("cn.botPcOff", "")) || 0; botNextWalk = Date.now() + 22000;
+  try { const spot = JSON.parse(ls.get("cn.botSpot", "null")); if (spot && (spot.side === "left" || spot.side === "right") && spot.y >= 0 && spot.y <= 1) { botSide = spot.side; botY = spot.y; botPlaced = true; } } catch {}
+  function botMood() {
+    const age = Date.now() - (chatStat.t || 0);
+    if (Date.now() - botCheerAt < 2600) return "win";
+    if (chatStat.s === "working" && age < 30 * 60000) return "work";
+    if ((chatStat.s === "ask" || chatStat.s === "ok" || chatStat.s === "pcask") && age < 12 * 3600000) return "ask";
+    if (botPcOff && Date.now() - botPcOff < 12 * 3600000) return "sleep";
+    return "peek";
+  }
+  // How high on the wall he may be: from just under the phone's own top strip down to just above the bottom bar.
+  const botRange = () => { const min = 54, max = Math.max(min + 10, window.innerHeight - 88 - $("tabs").offsetHeight - 6); return [min, max]; };
+  function botPlace() { const [min, max] = botRange(); BOT.style.top = Math.round(min + (max - min) * botY) + "px"; }
+  function botSync() {
+    if (!aliveReady) return;
+    const m = botMood();
+    if (m !== botMoodNow) { if (m === "ask" && botAway) { botAway = false; ls.set("cn.botAway", ""); } botMoodNow = m; }     // a new question: he comes out of hiding
+    BOT.hidden = !$("chat").hidden;                           // in the chat he is not needed
+    BOT.className = "m-" + m + (botSide === "left" ? " left" : "") + (botAway ? " away" : "") + (botDuck ? " duck" : "") + ((botDown && botDown.moved) || botSliding ? " drag" : "");
+    BOT.setAttribute("aria-label", botAway ? "Claude is hiding in the wall. Press to bring him back" : m === "ask" ? "Claude needs your answer. Press to open the chat"
+      : m === "work" ? "Claude is working. Press to open the chat" : m === "sleep" ? "Your computer did not answer. Press to open the chat" : "Claude. Press to open the chat");
+  }
+  function botSeesPc(state) {                                // what the computer answered to "is the chat open"
+    if (state === "offline") return;
+    const off = state === "off" ? Date.now() : 0;
+    if (!!off !== !!botPcOff) { botPcOff = off; ls.set("cn.botPcOff", off ? String(off) : ""); }
+    botSync();
+  }
+  function botCheer() { if (!aliveReady) return; botCheerAt = Date.now(); botSync(); setTimeout(botSync, 2700); }
+  function botSetAway(on) { botAway = on; ls.set("cn.botAway", on ? "1" : ""); haptic(); botSync(); }
+  function botWalk() {                                       // now and then he ducks into the wall and comes out somewhere else
+    if (!aliveReady || botPlaced || liveCalm || document.hidden || BOT.hidden || botAway || botDown || botDuck || botMoodNow !== "peek" || Date.now() < botNextWalk) return;
+    if (!$("pop").hidden) return;
+    botNextWalk = Date.now() + 18000 + Math.random() * 22000;
+    botDuck = true; botSync();
+    setTimeout(() => {
+      botSide = Math.random() < .5 ? "left" : "right"; botY = .22 + Math.random() * .5;
+      botPlace(); botSync();
+      setTimeout(() => { botDuck = false; botSync(); }, 80);
+    }, 420);
+  }
+  function botPress() { if (botAway) botSetAway(false); else { haptic(); openChat(); } }
+  BOT.addEventListener("pointerdown", (e) => {
+    if (botAnim) { try { botAnim.cancel(); } catch {} }       // caught in the middle of his slide
+    const r = BOT.getBoundingClientRect();
+    botDown = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+    try { BOT.setPointerCapture(e.pointerId); } catch {}
+  });
+  BOT.addEventListener("pointermove", (e) => {               // he follows the finger
+    if (!botDown) return;
+    const dx = e.clientX - botDown.x, dy = e.clientY - botDown.y;
+    if (!botDown.moved && Math.hypot(dx, dy) < 10) return;
+    if (!botDown.moved) { botDown.moved = true; botSync(); }
+    const [min, max] = botRange();
+    BOT.style.right = "auto";
+    BOT.style.left = Math.round(Math.min(window.innerWidth - 60, Math.max(-18, botDown.left + dx))) + "px";
+    BOT.style.top = Math.round(Math.min(max, Math.max(min, botDown.top + dy))) + "px";
+  });
+  // Let go: he slides from where he was dropped to his place on the wall, unhurried (the user: "the bot
+  // should slide slower when i let him go"), a longer way taking a little longer, and only then tucks in.
+  function botDrop(slide) {
+    const from = BOT.getBoundingClientRect().left;
+    BOT.style.left = ""; BOT.style.right = ""; botPlace();
+    if (!slide || liveCalm || !BOT.animate) { botSliding = false; botSync(); return; }
+    botSliding = true; botSync();
+    const way = from - BOT.getBoundingClientRect().left;
+    const done = () => { botSliding = false; botAnim = null; botSync(); };
+    try {
+      botAnim = BOT.animate([{ translate: way + "px 0" }, { translate: "0 0" }], { duration: Math.min(1700, 800 + Math.abs(way) * 3), easing: "cubic-bezier(.3, .6, .25, 1)" });
+      botAnim.onfinish = done; botAnim.oncancel = done;
+    } catch { done(); }
+  }
+  BOT.addEventListener("pointerup", (e) => {
+    if (!botDown) return;
+    const dx = e.clientX - botDown.x, dy = e.clientY - botDown.y, moved = botDown.moved, towards = botSide === "right" ? dx : -dx;
+    botDown = null;
+    if (!moved) { botPress(); return; }
+    if (!botAway && towards > 22 && towards < 110 && Math.abs(dy) < 34) { botAway = true; ls.set("cn.botAway", "1"); haptic(); botDrop(true); return; }      // a short swipe towards his wall: he hides in it
+    // Let go anywhere: he goes to the nearer side wall, at this height, and stays there.
+    const [min, max] = botRange(), top = parseFloat(BOT.style.top) || min;
+    botSide = e.clientX < window.innerWidth / 2 ? "left" : "right"; botY = Math.min(1, Math.max(0, (top - min) / (max - min))); botPlaced = true;
+    ls.set("cn.botSpot", JSON.stringify({ side: botSide, y: Math.round(botY * 1000) / 1000 }));
+    if (botAway) { botAway = false; ls.set("cn.botAway", ""); }
+    haptic(); botDrop(true);
+  });
+  BOT.addEventListener("pointercancel", () => { botDown = null; botDrop(false); });
+  BOT.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); botPress(); } });
+  ["touchstart", "touchmove", "touchend"].forEach((n) => BOT.addEventListener(n, (e) => e.stopPropagation(), { passive: true }));     // a swipe on him is his, not the page's
+  aliveReady = true;
+  new MutationObserver(botSync).observe($("chat"), { attributes: true, attributeFilter: ["hidden"] });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => barsLayout()); ro.observe(document.querySelector("header")); ro.observe($("tabs")); }
+  window.addEventListener("resize", () => { botPlace(); barsLayout(); });
+  botPlace(); botSync(); barsLayout();
+  setInterval(barsTick, 60);
+  setInterval(botWalk, 1000);
   $("chatBack").onclick = closeChat;
   // A photo is made smaller before it is sent: at most 1600 pixels a side, as a JPEG. Also a tiny copy to show in the chat.
   async function chatPhoto(file) {
