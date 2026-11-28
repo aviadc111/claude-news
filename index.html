@@ -728,14 +728,21 @@
      the left wall; .away = pushed into the wall with one arm left out; .duck = moving to another place.
      His mood (m-peek, m-work, m-ask, m-win, m-sleep) changes his face and what he does. */
   #chat { z-index: 16; }
-  #bot { position: fixed; right: 0; z-index: 18; width: 78px; height: 88px; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; outline: none; }
+  /* v9.4: #bot is a window at the wall, 130 wide and 140 tall, that cuts off everything outside it; the bot
+     himself (.botx, 78 by 88) stands in its corner at the wall, with room over his head for the "!" and
+     the "z" and at his side for a wave. So no part of him is ever outside the screen: on the iPhone a
+     part that stuck out let the whole page be pushed sideways (seen in Claude News, 28 Nov 2026). The
+     window lets touches through; only the bot takes them. The page itself is cut at its sides too. */
+  html, body { overflow-x: clip; }
+  #bot { position: fixed; right: 0; z-index: 18; width: 130px; height: 140px; overflow: hidden; pointer-events: none; outline: none; }
   #bot.left { right: auto; left: 0; transform: scaleX(-1); }
-  #bot .botx { position: absolute; inset: 0; perspective: 420px; transform: translateX(26px); transition: transform .55s cubic-bezier(.2, 1.2, .4, 1); }
+  #bot .botx { position: absolute; right: 0; bottom: 0; width: 78px; height: 88px; pointer-events: auto; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+               perspective: 420px; transform: translateX(26px); transition: transform .55s cubic-bezier(.2, 1.2, .4, 1); }
   #bot.m-work .botx, #bot.m-ask .botx, #bot.m-win .botx { transform: translateX(8px); }
   #bot.away .botx { transform: translateX(58px); }
   #bot.duck .botx { transform: translateX(96px); transition: transform .36s ease-in; }
-  #bot.drag .botx { transform: none; transition: none; }                  /* in the user's fingers: all of him shows, and he follows the finger */
-  #bot.away::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 46px; }      /* his arm is small: a wider place to catch it */
+  #bot.drag .botx { transform: none; transition: transform .16s ease-out; }      /* in the user's fingers: he comes out of the wall, and follows the finger */
+  #bot.away .botx::before { content: ""; position: absolute; top: 0; bottom: 0; left: -30px; width: 52px; }      /* his arm is small: a wider place to catch it */
   #bot .bb3, #bot .bspin, #bot .bjump, #bot .bcb { position: absolute; transform-style: preserve-3d; }
   #bot .bb3 { inset: 0; transform: rotateX(-9deg) rotateY(-12deg); }
   #bot .bspin { inset: 0; animation: botSway 3.4s ease-in-out infinite; }
@@ -783,6 +790,15 @@
   #bot.m-sleep .bmouth { width: 6px; left: 20px; height: 0; border-radius: 2px; }
   #bot.m-sleep .bspin { animation: none; } #bot.m-sleep .bjump { animation: botBob 4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .msg.in, .tab.just .ico svg, #bot * { animation: none !important; } }
+  /* v9.4: a smaller market bar ("make the market bar smaller"): one low line, the reason beside the words */
+  .mbar { padding-top: 6px; padding-bottom: 7px; gap: 10px; }
+  .mbar .mleft { display: flex; align-items: baseline; gap: 8px; }
+  .mbar .mt { font-size: 14px; gap: 7px; }
+  .mbar .mdot { width: 8px; height: 8px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc) 22%, transparent); }
+  .mbar .mwhy { margin: 0; font-size: 12px; }
+  .mbar .mtimes { column-gap: 7px; padding-left: 10px; }
+  .mbar .mtimes span { font-size: 9.5px; }
+  .mbar .mtimes b { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -1200,7 +1216,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.3";
+  const APP_VERSION = "9.4";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2824,8 +2840,8 @@
   // the chat. He can be dragged: let go of him anywhere and he goes to the nearer side wall, at that
   // height, and stays there (cn.botSpot; "let me move the bot (ONLY TO THE SIDES OF THE SCREEN) to wherever
   // i want him to be", 28 Nov 2026). Until he has been put somewhere he ducks in now and then and comes out
-  // somewhere else. A short swipe towards his wall pushes him in; one arm stays out and wiggles every few
-  // seconds, and a press or a pull on it brings him back.
+  // somewhere else. Dragged all the way to the edge of the screen he hides in the wall; one arm stays out and
+  // wiggles every few seconds, and a press or a pull on it brings him back.
   // His mood follows what the chat knows (chatStat): working, needs your answer (he waves, and comes out
   // of hiding for a new question), a short cheer when Claude finishes, asleep when the computer did not answer.
   const BOT = $("bot");
@@ -2862,7 +2878,8 @@
   }
   // How high on the wall he may be: from just under the phone's own top strip down to just above the bottom bar.
   const botRange = () => { const min = 54, max = Math.max(min + 10, window.innerHeight - 88 - $("tabs").offsetHeight - 6); return [min, max]; };
-  function botPlace() { const [min, max] = botRange(); BOT.style.top = Math.round(min + (max - min) * botY) + "px"; }
+  const BOT_HEAD = 52;                                       // the room over his head inside #bot (140 - 88)
+  function botPlace() { const [min, max] = botRange(); BOT.style.top = Math.round(min + (max - min) * botY - BOT_HEAD) + "px"; }
   function botSync() {
     if (!aliveReady) return;
     const m = botMood();
@@ -2895,8 +2912,8 @@
   BOT.addEventListener("pointerdown", (e) => {
     if (botAnim) { try { botAnim.cancel(); } catch {} }       // caught in the middle of his slide
     const r = BOT.getBoundingClientRect();
-    botDown = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
-    try { BOT.setPointerCapture(e.pointerId); } catch {}
+    botDown = { x: e.clientX, y: e.clientY, left: r.left, top: r.top + BOT_HEAD, moved: false };
+    try { e.target.setPointerCapture(e.pointerId); } catch {}
   });
   BOT.addEventListener("pointermove", (e) => {               // he follows the finger
     if (!botDown) return;
@@ -2905,18 +2922,19 @@
     if (!botDown.moved) { botDown.moved = true; botSync(); }
     const [min, max] = botRange();
     BOT.style.right = "auto";
-    BOT.style.left = Math.round(Math.min(window.innerWidth - 60, Math.max(-18, botDown.left + dx))) + "px";
-    BOT.style.top = Math.round(Math.min(max, Math.max(min, botDown.top + dy))) + "px";
+    BOT.style.left = Math.round(Math.min(window.innerWidth - BOT.offsetWidth, Math.max(0, botDown.left + dx))) + "px";      // never outside the screen
+    BOT.style.top = Math.round(Math.min(max, Math.max(min, botDown.top + dy)) - BOT_HEAD) + "px";
   });
   // Let go: he slides from where he was dropped to his place on the wall, unhurried (the user: "the bot
-  // should slide slower when i let him go"), a longer way taking a little longer, and only then tucks in.
+  // should slide slower when i let him go"), a longer way taking a little longer, and settles into the wall
+  // as he arrives: one movement (v9.4; sliding first and tucking in afterwards looked like a glitch).
   function botDrop(slide) {
     const from = BOT.getBoundingClientRect().left;
     BOT.style.left = ""; BOT.style.right = ""; botPlace();
-    if (!slide || liveCalm || !BOT.animate) { botSliding = false; botSync(); return; }
-    botSliding = true; botSync();
+    botSliding = false; botSync();
+    if (!slide || liveCalm || !BOT.animate) return;
     const way = from - BOT.getBoundingClientRect().left;
-    const done = () => { botSliding = false; botAnim = null; botSync(); };
+    const done = () => { botAnim = null; };
     try {
       botAnim = BOT.animate([{ translate: way + "px 0" }, { translate: "0 0" }], { duration: Math.min(1700, 800 + Math.abs(way) * 3), easing: "cubic-bezier(.3, .6, .25, 1)" });
       botAnim.onfinish = done; botAnim.oncancel = done;
@@ -2924,15 +2942,15 @@
   }
   BOT.addEventListener("pointerup", (e) => {
     if (!botDown) return;
-    const dx = e.clientX - botDown.x, dy = e.clientY - botDown.y, moved = botDown.moved, towards = botSide === "right" ? dx : -dx;
+    const moved = botDown.moved;
     botDown = null;
     if (!moved) { botPress(); return; }
-    if (!botAway && towards > 22 && towards < 110 && Math.abs(dy) < 34) { botAway = true; ls.set("cn.botAway", "1"); haptic(); botDrop(true); return; }      // a short swipe towards his wall: he hides in it
-    // Let go anywhere: he goes to the nearer side wall, at this height, and stays there.
-    const [min, max] = botRange(), top = parseFloat(BOT.style.top) || min;
-    botSide = e.clientX < window.innerWidth / 2 ? "left" : "right"; botY = Math.min(1, Math.max(0, (top - min) / (max - min))); botPlaced = true;
+    // Let go anywhere: he goes to the nearer side wall, at this height, and stays there. Let go with the
+    // finger at the very edge of the screen (he was pushed into the wall): he hides there, one arm out.
+    const [min, max] = botRange(), top = (parseFloat(BOT.style.top) || 0) + BOT_HEAD, W = window.innerWidth;
+    botSide = e.clientX < W / 2 ? "left" : "right"; botY = Math.min(1, Math.max(0, (top - min) / (max - min))); botPlaced = true;
     ls.set("cn.botSpot", JSON.stringify({ side: botSide, y: Math.round(botY * 1000) / 1000 }));
-    if (botAway) { botAway = false; ls.set("cn.botAway", ""); }
+    botAway = e.clientX > W - 26 || e.clientX < 26; ls.set("cn.botAway", botAway ? "1" : "");
     haptic(); botDrop(true);
   });
   BOT.addEventListener("pointercancel", () => { botDown = null; botDrop(false); });
@@ -3328,13 +3346,14 @@
     if (pingsSweeping || document.hidden || !C.topic) return;
     pingsSweeping = true;
     try {
-      const open = (await pingsLoad()).filter((p) => askOf(p) && !p.answered);
+      const qOf = (p) => (askOf(p) ? p.ask.id : typeof p.q === "string" ? p.q : "");      // v9.4: `q`, on a ping without an answer box (asked in the middle of a turn)
+      const open = (await pingsLoad()).filter((p) => qOf(p) && !p.answered);
       if (!open.length) return;
       const since = Math.floor(Math.min(...open.map((p) => Number(p.time) || Date.now())) / 1000) - 60;
       const text = await (await fetch(`${C.ntfy}/${C.topic}-answers/json?poll=1&since=${since}`, { cache: "no-store" })).text();
       const over = new Set();
       for (const line of text.split("\n")) { try { const d = JSON.parse(JSON.parse(line).message); if (d && typeof d.id === "string" && (d.closed || d.ack)) over.add(d.id); } catch {} }
-      const dead = new Set(open.filter((p) => over.has(p.ask.id)).map((p) => p.id));
+      const dead = new Set(open.filter((p) => over.has(qOf(p))).map((p) => p.id));
       if (!dead.size) return;
       const shown = pingOpen && dead.has(pingOpen) ? pingOpen : null;
       await pingsSave((await pingsLoad()).filter((p) => !dead.has(p.id) || p.id === shown));

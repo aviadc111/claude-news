@@ -1,5 +1,5 @@
 /* Claude News service worker: offline shell + push notifications. */
-const CACHE = "claude-news-v85";
+const CACHE = "claude-news-v86";
 const STATE = "claude-news-state";          // small notes shared with the page; kept across updates
 const SHELL = ["./", "./index.html", "./config.js", "./manifest.webmanifest",
                "./icons/icon-192.png", "./icons/icon-512.png", "./icons/logo.svg"];
@@ -101,6 +101,7 @@ self.addEventListener("push", (event) => {
   };
   // A question from Claude carries what the app needs to send the answer back (see "answering Claude" in the page).
   if (data.ask && typeof data.ask.id === "string" && typeof data.ask.key === "string") msg.ask = data.ask;
+  if (typeof data.q === "string" && data.q.length < 40) msg.q = data.q;      // a question without an answer box: its id, so the app can drop it once it was answered at the PC
   // A self-deleting message, a "ping" (a new app version, Claude waiting for an answer), belongs
   // to no category. It is kept apart ("__pings") until the app shows it in full in the middle of
   // the screen; closing that deletes it. Its link carries "sys=1".
@@ -168,6 +169,7 @@ async function keepPing(msg) {
     const list = (r ? await r.json() : []).filter((p) => p && Date.now() - p.time < 48 * 3600000);
     const ping = { id: msg.id, time: msg.time, received: msg.received, title: msg.title, body: msg.body, project: msg.project };     // project: the category it opens in
     if (msg.ask) ping.ask = msg.ask;                       // a question: the app shows an answer box in the ping
+    if (msg.q) ping.q = msg.q;
     list.push(ping);
     await cache.put(stateUrl("__pings"), asJson(list.slice(-10)));
   } catch (e) { /* the notification itself still shows */ }
