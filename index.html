@@ -1216,7 +1216,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.5";
+  const APP_VERSION = "9.6";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2675,6 +2675,9 @@
         const now = viaPing ? "working" : entry.ask ? "ask" : "free";       // Claude's reply: it has finished, or it waits for your answer
         if (!pc && chatStatFits(now, m.time)) chatStatSet(now);
         if (!pc && !viaPing) haptic();
+        // v9.6: a question of Claude's has just arrived and this screen is open: say so, and the computer keeps its
+        // notification back (it sends one unless it hears this within a few seconds; chatLook checks that the screen shows).
+        if (entry.ask && Date.now() / 1000 - Number(m.time) < 90) chatLook(false);
         changed = true;
       }
       if (changed) { chatSave(); renderChat(); }
