@@ -522,6 +522,15 @@
   .cmsg.typing.needs { display: block; color: var(--accent); font-weight: 600; }      /* it waits for you at the computer */
   .cmsg.typing.needs small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--muted); }
   /* Claude asks: the choices, as buttons under its message */
+  /* v10.0: a question from another Claude chat waits here, in the chat, as a card with its answers (not in the top bar) */
+  .qcard { align-self: stretch; margin-top: 12px; padding: 12px 14px 13px; border-radius: 18px; display: grid; gap: 8px;
+          background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent); }
+  .qcard .cwho { font-size: 12px; font-weight: 700; color: var(--accent); }
+  .qcard .cq { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+  .qcard .cdone { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .qcard .cbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .qcard button { border-radius: 999px; padding: 9px 16px; font-size: 14px; }
+  .qcard .cown { background: var(--surface-2); color: var(--fg); }
   .copts { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 8px; max-width: 92%; margin-top: 10px; }
   .copt { border-radius: 999px; padding: 10px 18px; font-size: 15px; font-weight: 700; background: color-mix(in srgb, var(--info) 14%, transparent); color: var(--info); border: 1.5px solid color-mix(in srgb, var(--info) 60%, transparent); }
   .copt:active { background: var(--info); color: #04222a; }
@@ -1214,7 +1223,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "9.9";
+  const APP_VERSION = "10.0";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2635,6 +2644,21 @@
       list.insertAdjacentHTML("beforeend", `<div class="copts">${asked.opts.map((o, i) => `<button type="button" class="copt" data-copt="${i}">${esc(o)}</button>`).join("")}</div>`);
       list.querySelectorAll("[data-copt]").forEach((b) => { b.onclick = () => chatSend(asked.opts[Number(b.dataset.copt)], null); });
     }
+    // v10.0: questions from the other Claude chats on the computer wait here, each as a card with its answers.
+    const asks = (pingBarList || []).filter((q) => askOf(q) && !q.answered), optsOf = (q) => (Array.isArray(q.ask.options) ? q.ask.options.filter((o) => typeof o === "string" && o.trim()).slice(0, 4) : []);
+    if (asks.length) {
+      list.insertAdjacentHTML("beforeend", asks.map((q) => {
+        const x = pingParts(q);
+        return `<div class="qcard" data-ask="${esc(q.id)}"><div class="cwho">${esc(x.chat || "Another chat")} asks</div><div class="cq">${esc(x.main || q.title)}</div>`
+          + (x.done ? `<div class="cdone">${esc(x.done)}</div>` : "")
+          + `<div class="cbtns">${optsOf(q).map((o, i) => `<button type="button" data-aopt="${i}">${esc(o)}</button>`).join("")}<button type="button" class="cown" data-aown>Write my own answer</button></div></div>`;
+      }).join(""));
+      list.querySelectorAll(".qcard").forEach((el) => {
+        const q = asks.find((y) => y.id === el.dataset.ask);
+        el.querySelectorAll("[data-aopt]").forEach((b) => { b.onclick = () => askAnswer(q, optsOf(q)[Number(b.dataset.aopt)], el); });
+        el.querySelector("[data-aown]").onclick = () => openAskBox(q.id);
+      });
+    }
     list.scrollTop = list.scrollHeight;
   }
   function chatStop() { if (chatStream) { try { chatStream.close(); } catch {} chatStream = null; } }
@@ -2789,6 +2813,7 @@
   function botMood() {
     const age = Date.now() - (chatStat.t || 0);
     if (Date.now() - botCheerAt < 2600) return "win";
+    if (pingAskCount) return "ask";                          // a question from another chat waits in the chat tab
     if (chatStat.s === "working" && age < 30 * 60000) return "work";
     if ((chatStat.s === "ask" || chatStat.s === "ok" || chatStat.s === "pcask") && age < 12 * 3600000) return "ask";
     if (botPcOff && Date.now() - botPcOff < 12 * 3600000) return "sleep";
@@ -3262,13 +3287,14 @@
   const LONG_MS = 30 * 60000;
   const pingLong = (p) => Number(p.until) > Date.now();
   let pingOpen = null, pingFromBar = false;                  // the ping in the pop-up now, and how it was opened
-  var pingBarList = [], pingBarReady = false;                // (`var`: render() may run before this part of the file has)
+  var pingBarList = [], pingBarReady = false, pingAskCount = 0;                // (`var`: render() may run before this part of the file has)
   const pingsSeen = new Set();                               // opened from the strip in this round
   async function pingsSave(list) { if (list.length) await statePut("__pings", list); else await stateDel("__pings"); renderPingBar(list); }
   async function pingsLoad() {                               // the pings that are still alive
     const all = (await stateGet("__pings")) || [];
     const list = (Array.isArray(all) ? all : []).filter((p) => p && typeof p.id === "string" && typeof p.title === "string" && !expired(p) && !(p.until && p.until <= Date.now())
-      && !(p.answered && p.id !== pingOpen));                 // an answered question is gone once its pop-up is closed
+      && !(p.answered && p.id !== pingOpen)                   // an answered question is gone once its pop-up is closed
+      && !(askOf(p) && Number(p.ask.until) > 0 && p.ask.until <= Date.now()));      // and one that the computer no longer listens for
     if (list.length !== (Array.isArray(all) ? all.length : 0)) await pingsSave(list);
     return list;
   }
@@ -3299,7 +3325,13 @@
   }
   function renderPingBar(list) {
     pingBarList = list || [];
-    const bar = $("pingBar"), long = pingBarList.filter((p) => pingLong(p) && !p.answered).sort((a, b) => b.time - a.time);
+    // v10.0, the user: "when you need me to answer a question ... dont put it in the top bar just let me answer
+    // from the chat tab". A question (a ping with an answer box) is left out of the strip; it is a card in the
+    // chat (renderChat), and the bot waves while one waits.
+    const bar = $("pingBar"), long = pingBarList.filter((p) => !askOf(p) && pingLong(p) && !p.answered).sort((a, b) => b.time - a.time);
+    const waiting = pingBarList.filter((p) => askOf(p) && !p.answered).length;
+    if (waiting !== pingAskCount) { pingAskCount = waiting; botSync(); }
+    if (!$("chat").hidden) renderChat();
     bar.hidden = !long.length || current !== "Claude News";    // only in the Claude News category (asked for on 28 Nov 2026); the pings wait all the same
     if (bar.hidden) return;
     const p = long[0], left = Math.max(1, Math.ceil((p.until - Date.now()) / 60000));
@@ -3338,6 +3370,35 @@
       clearSystemNotes();
       tapLog(`${dead.size} question${dead.size === 1 ? "" : "s"} answered at the computer: taken off the phone`);
     } catch {} finally { pingsSweeping = false; }
+  }
+  // v10.0: answering a question from its card in the chat. A press on one of its answers sends it (signed, the
+  // same way as before); "Write my own answer" opens the question in the middle of the screen with a place to write.
+  async function askAnswer(p, text, el) {
+    const a = askOf(p);
+    if (!a || !String(text || "").trim()) return;
+    if (el) el.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try {
+      const since = Math.floor(Date.now() / 1000) - 5;
+      await sendAnswer(p, text);
+      await pingChange(p.id, (x) => Object.assign(x, { answered: true }));      // answered: its card goes
+      toast("Answer sent");
+      const got = await answerGot(a.id, since);
+      if (answers[a.id]) { answers[a.id].got = got; ls.set("cn.answers", JSON.stringify(answers)); }
+      toast(got ? "Claude got your answer" : "No sign that Claude got it. Answer on the PC too.");
+    } catch (e) {
+      toast(e.message || "Could not send the answer");
+      if (el) el.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    }
+  }
+  function openAskBox(id) {
+    const p = pingBarList.find((x) => x.id === id);
+    if (!p || !$("pop").hidden) return;
+    pingOpen = p.id; pingFromBar = false; rowTicker = null;
+    $("popLift").innerHTML = ""; $("popLift").className = "poplift";
+    $("popMenu").className = "popmenu center";
+    drawPing(p, 0);
+    $("pop").hidden = false;
+    popClosed = async () => { pingOpen = null; renderPingBar(await pingsLoad()); };      // closed without an answer: the card stays in the chat
   }
   // Did Claude's side say it got the answer? (It posts a short "ack" when it takes one.)
   async function answerGot(id, since) {
@@ -3413,16 +3474,19 @@
       const list = await pingsLoad();
       renderPingBar(list);
       if (!next) pingsSeen.clear();
-      const wait = list.filter((p) => !p.answered && (fromBar ? pingLong(p) && !pingsSeen.has(p.id) : !p.until)).sort((a, b) => b.time - a.time);
+      // v10.0: a question is not opened here any more. The first time the app sees one, it opens the chat tab,
+      // where the question waits as a card; after that the bot's wave says that one is waiting.
+      const fresh = list.filter((p) => askOf(p) && !p.answered && !p.led);
+      if (fresh.length && !fromBar) {
+        for (const q of fresh) await pingChange(q.id, (x) => Object.assign(x, { led: true }));
+        if ($("chat").hidden) { openChatAsk("a question waits in the chat"); return; }
+      }
+      const wait = list.filter((p) => !askOf(p) && !p.answered && (fromBar ? pingLong(p) && !pingsSeen.has(p.id) : !p.until)).sort((a, b) => b.time - a.time);
       if (!wait.length || document.hidden || !$("pop").hidden) return;
       const p = wait[0];
       // It opens in its own category: Claude's own pings in Claude News, a ping about another category there.
       const home = typeof p.project === "string" && tabs.includes(p.project) ? p.project : "Claude News";
       if (tabs.includes(home) && (current !== home || [...document.querySelectorAll(".screen")].some((x) => !x.hidden))) goToTab(home, false);
-      if (askOf(p) && !p.until) {                            // a question from Claude is a long ping by itself
-        p.until = Date.now() + LONG_MS;
-        await pingChange(p.id, (x) => Object.assign(x, { until: p.until }));
-      }
       pingOpen = p.id; pingFromBar = !!fromBar; pingsSeen.add(p.id);
       rowTicker = null;
       $("popLift").innerHTML = ""; $("popLift").className = "poplift";
