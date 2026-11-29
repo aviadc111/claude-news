@@ -1231,7 +1231,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "10.1";
+  const APP_VERSION = "10.2";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2513,6 +2513,26 @@
   // reads what came on the chat's channel since the chat was last open (when the app starts, when it comes to
   // the front, and once a minute while it is open) and goes by the last thing there. Nothing is marked as
   // read: the chat screen takes the same messages when it opens.
+  // v10.2: a question of another Claude chat on the computer comes over the chat's own channel (locked with
+  // the chat's key), whether or not a notification was sent for it, so it is in the chat tab also when the
+  // user sat at the computer while it was asked ("the bar ... says that this chat needs my answer but it isnt
+  // showing in the phone chat and the robot animation isnt up", 29 Nov 2026). It becomes a ping with an answer
+  // box, like the one a notification brings; a question that was taken in once is not taken in again.
+  async function chatAskIn(d) {
+    try {
+      const g = d && d.ping, a = g && g.ask;
+      if (!a || typeof a.id !== "string" || typeof a.key !== "string" || !(Number(a.until) > Date.now())) return;
+      let seen = []; try { seen = JSON.parse(ls.get("cn.asksSeen", "[]")) || []; } catch { seen = []; }
+      if (seen.includes(a.id)) return;
+      seen.push(a.id); ls.set("cn.asksSeen", JSON.stringify(seen.slice(-40)));
+      const list = await pingsLoad();
+      if (list.some((p) => askOf(p) && p.ask.id === a.id)) return;        // its notification brought it already
+      const opts = Array.isArray(a.options) ? a.options.filter((o) => typeof o === "string").slice(0, 4) : [];
+      list.push({ id: "ask-" + a.id, time: Number(d.time) || Date.now(), received: Date.now(), title: String(g.title || "Claude needs your answer").slice(0, 80),
+        body: String(g.body || "").slice(0, 1500), project: "Claude News", ask: { id: a.id, key: a.key, options: opts, until: Number(a.until) }, led: true });
+      await pingsSave(list);
+    } catch {}
+  }
   let chatPeeking = false;
   async function chatPeek() {
     if (chatPeeking || !$("chat").hidden || document.hidden || !C.topic) return;
@@ -2527,6 +2547,7 @@
         if (!m || m.event !== "message") continue;
         const d = await chatUnlock(key, m.message || "");
         if (!d) continue;
+        if (d.from === "asks") { await chatAskIn(d); continue; }       // a question of another chat: its card waits in the chat, and the bot waves
         if (d.from === "claude" && typeof d.id === "string") now = d.ask || (Array.isArray(d.options) && d.options.length) ? "ask" : "free";
         else if (d.from === "phone") now = "working";         // you wrote after it
         else if (d.from === "status" && CHAT_STAT[d.state]) now = d.state;
@@ -2685,6 +2706,7 @@
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.id) ls.set("cn.chatSince", m.id);
       const d = await chatUnlock(key, m.message || "");
+      if (d && d.from === "asks") { chatAskIn(d); return; }    // not a message: a question of another Claude chat on the computer (v10.2)
       if (d && d.from === "status" && d.kind === "chats") {   // not a message: what the other Claude chats on the computer are doing
         if (Array.isArray(d.chats) && !(Number(m.time) < chatHello.at)) {      // (a list from before this screen was opened is old news)
           chatOthers = d.chats.filter((c) => c && typeof c.n === "string" && OTHER_SAYS[c.s]).slice(0, 6).map((c) => ({ n: c.n.slice(0, 40), s: c.s, w: String(c.w || "").slice(0, 120) }));
@@ -3310,6 +3332,16 @@
     const list = (Array.isArray(all) ? all : []).filter((p) => p && typeof p.id === "string" && typeof p.title === "string" && !expired(p) && !(p.until && p.until <= Date.now())
       && !(p.answered && p.id !== pingOpen && !(p.said && Date.now() - (p.saidAt || 0) < ASK_STAYS))      // an answered question is gone once its pop-up is closed; one answered in the chat stays there a little while
       && !(askOf(p) && Number(p.ask.until) > 0 && p.ask.until <= Date.now()));      // and one that the computer no longer listens for
+    const byAsk = new Map();                                 // the same question twice (by a notification and over the chat's channel): one card
+    for (let i = 0; i < list.length; i++) {
+      const a = askOf(list[i]);
+      if (!a) continue;
+      const first = byAsk.get(a.id);
+      if (!first) { byAsk.set(a.id, list[i]); continue; }
+      if (!list[i].led) first.led = false;                   // its notification was not opened yet: the chat tab still opens for it
+      if (list[i].answered && !first.answered) Object.assign(first, { answered: true, said: list[i].said, saidAt: list[i].saidAt, got: list[i].got });
+      list.splice(i--, 1);
+    }
     if (list.length !== (Array.isArray(all) ? all.length : 0)) await pingsSave(list);
     return list;
   }
