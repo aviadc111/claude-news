@@ -3,8 +3,11 @@ Tells the phone that a new version of the app is out.
 
 Runs on GitHub right after index.html is pushed (.github/workflows/announce.yml). When the
 app's version number changed, it waits until the website really serves the new version and
-then sends one notification of the self-deleting kind: it is not kept in any category of the
-app, and it disappears from the phone when the app is opened.
+then sends one ordinary message to the Claude News category: a notification, and a line in the
+list that deletes itself after 48 hours like every message. Until 29 Nov 2026 it was a ping
+that opened in the middle of the screen; the user: "when a new virson of the app publishes dont
+show the ping on the screen just send a message, pings should show only when its somthing to
+remenber like verevication code".
 
     python worker/announce.py <commit before the push>
 """
@@ -20,7 +23,6 @@ import requests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SYSTEM_MARK = "?sys=1"                  # a link with this mark tells the app: do not keep this message
 
 
 def version_of(text):
@@ -42,8 +44,9 @@ def whats_new(subject, version):
 
 def message(version, subject):
     new = whats_new(subject, version)
-    body = (f"New: {new}.\n" if new else "") + "Open the app to get it."
-    return f"Claude News {version} is ready", body
+    if not new or re.fullmatch(r"v?[0-9.]+", new):           # the commit said nothing but the version
+        return f"New version {version}", "Open the app to get it."
+    return f"New version {version}", f"New: {new}"
 
 
 def wait_until_live(base, version, tries=40, pause=10, get=None, sleep=time.sleep):
@@ -79,7 +82,7 @@ def main(argv):
     title, body = message(now, git("log", "-1", "--format=%s"))
     sys.path.insert(0, HERE)
     import claude_news_core as cn
-    res, _ = cn.notify(title, body, project="Claude News", url=base.rstrip("/") + "/" + SYSTEM_MARK, feed=False, ephemeral=True)
+    res, _ = cn.notify(title, body, project="Claude News")      # an ordinary message: kept in its category, no pop-up, and no link (it would only lead to the app itself)
     return 0 if res["pushed"] or not res["devices"] else 1
 
 

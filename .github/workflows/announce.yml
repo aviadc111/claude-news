@@ -1,9 +1,9 @@
 name: App update message
 
-# When a new version of the app is pushed, the phone gets one notification that says so
-# (worker/announce.py). It is the self-deleting kind: it is not kept in any category of the
-# app and it disappears from the phone when the app is opened. A push that does not change the
-# version number sends nothing.
+# When a new version of the app is pushed, the phone gets one message that says so
+# (worker/announce.py): an ordinary message in the Claude News category, not a ping that opens
+# on the screen (changed on 29 Nov 2026). A push that does not change the version number sends
+# nothing.
 on:
   push:
     branches: [main]
