@@ -531,6 +531,14 @@
   .qcard .cbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
   .qcard button { border-radius: 999px; padding: 9px 16px; font-size: 14px; }
   .qcard .cown { background: var(--surface-2); color: var(--fg); }
+  /* answered: the card stays a little while and says what was answered and whether Claude got it (v10.1) */
+  .qcard.done { background: var(--surface); border-color: var(--line); }
+  .qcard.done .cwho { color: var(--muted); }
+  .qcard .csaid { font-size: 15px; }
+  .qcard .csaid b { font-weight: 700; }
+  .qcard .cst { font-size: 13px; font-weight: 700; color: var(--muted); }
+  .qcard .cst.ok { color: var(--ok); }
+  .qcard .cst.bad { color: var(--danger); }
   .copts { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 8px; max-width: 92%; margin-top: 10px; }
   .copt { border-radius: 999px; padding: 10px 18px; font-size: 15px; font-weight: 700; background: color-mix(in srgb, var(--info) 14%, transparent); color: var(--info); border: 1.5px solid color-mix(in srgb, var(--info) 60%, transparent); }
   .copt:active { background: var(--info); color: #04222a; }
@@ -1223,7 +1231,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "10.0";
+  const APP_VERSION = "10.1";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2645,10 +2653,15 @@
       list.querySelectorAll("[data-copt]").forEach((b) => { b.onclick = () => chatSend(asked.opts[Number(b.dataset.copt)], null); });
     }
     // v10.0: questions from the other Claude chats on the computer wait here, each as a card with its answers.
-    const asks = (pingBarList || []).filter((q) => askOf(q) && !q.answered), optsOf = (q) => (Array.isArray(q.ask.options) ? q.ask.options.filter((o) => typeof o === "string" && o.trim()).slice(0, 4) : []);
+    const asks = (pingBarList || []).filter((q) => askOf(q) && (!q.answered || q.said)), optsOf = (q) => (Array.isArray(q.ask.options) ? q.ask.options.filter((o) => typeof o === "string" && o.trim()).slice(0, 4) : []);
     if (asks.length) {
       list.insertAdjacentHTML("beforeend", asks.map((q) => {
         const x = pingParts(q);
+        if (q.answered) {                                    // answered a moment ago: what was said, and what became of it
+          const st = q.got === true ? ["ok", "Claude got your answer"] : q.got === false ? ["bad", "No sign that Claude got it. Answer on the computer too."] : ["", "Sent. Waiting for Claude to confirm…"];
+          return `<div class="qcard done" data-ask="${esc(q.id)}"><div class="cwho">${esc(x.chat || "Another chat")} asked</div><div class="cq">${esc(x.main || q.title)}</div>`
+            + `<div class="csaid">You answered: <b>${esc(q.said)}</b></div><div class="cst ${st[0]}" role="status">${st[1]}</div></div>`;
+        }
         return `<div class="qcard" data-ask="${esc(q.id)}"><div class="cwho">${esc(x.chat || "Another chat")} asks</div><div class="cq">${esc(x.main || q.title)}</div>`
           + (x.done ? `<div class="cdone">${esc(x.done)}</div>` : "")
           + `<div class="cbtns">${optsOf(q).map((o, i) => `<button type="button" data-aopt="${i}">${esc(o)}</button>`).join("")}<button type="button" class="cown" data-aown>Write my own answer</button></div></div>`;
@@ -2656,7 +2669,8 @@
       list.querySelectorAll(".qcard").forEach((el) => {
         const q = asks.find((y) => y.id === el.dataset.ask);
         el.querySelectorAll("[data-aopt]").forEach((b) => { b.onclick = () => askAnswer(q, optsOf(q)[Number(b.dataset.aopt)], el); });
-        el.querySelector("[data-aown]").onclick = () => openAskBox(q.id);
+        const own = el.querySelector("[data-aown]");
+        if (own) own.onclick = () => openAskBox(q.id);
       });
     }
     list.scrollTop = list.scrollHeight;
@@ -3287,13 +3301,14 @@
   const LONG_MS = 30 * 60000;
   const pingLong = (p) => Number(p.until) > Date.now();
   let pingOpen = null, pingFromBar = false;                  // the ping in the pop-up now, and how it was opened
-  var pingBarList = [], pingBarReady = false, pingAskCount = 0;                // (`var`: render() may run before this part of the file has)
+  var pingBarList = [], pingBarReady = false, pingAskCount = 0;
+  const ASK_STAYS = 2 * 60000;                               // how long an answered question's card stays in the chat                // (`var`: render() may run before this part of the file has)
   const pingsSeen = new Set();                               // opened from the strip in this round
   async function pingsSave(list) { if (list.length) await statePut("__pings", list); else await stateDel("__pings"); renderPingBar(list); }
   async function pingsLoad() {                               // the pings that are still alive
     const all = (await stateGet("__pings")) || [];
     const list = (Array.isArray(all) ? all : []).filter((p) => p && typeof p.id === "string" && typeof p.title === "string" && !expired(p) && !(p.until && p.until <= Date.now())
-      && !(p.answered && p.id !== pingOpen)                   // an answered question is gone once its pop-up is closed
+      && !(p.answered && p.id !== pingOpen && !(p.said && Date.now() - (p.saidAt || 0) < ASK_STAYS))      // an answered question is gone once its pop-up is closed; one answered in the chat stays there a little while
       && !(askOf(p) && Number(p.ask.until) > 0 && p.ask.until <= Date.now()));      // and one that the computer no longer listens for
     if (list.length !== (Array.isArray(all) ? all.length : 0)) await pingsSave(list);
     return list;
@@ -3380,11 +3395,10 @@
     try {
       const since = Math.floor(Date.now() / 1000) - 5;
       await sendAnswer(p, text);
-      await pingChange(p.id, (x) => Object.assign(x, { answered: true }));      // answered: its card goes
-      toast("Answer sent");
+      await pingChange(p.id, (x) => Object.assign(x, { answered: true, said: String(text).trim().slice(0, 500), saidAt: Date.now() }));      // answered: the card says so
       const got = await answerGot(a.id, since);
       if (answers[a.id]) { answers[a.id].got = got; ls.set("cn.answers", JSON.stringify(answers)); }
-      toast(got ? "Claude got your answer" : "No sign that Claude got it. Answer on the PC too.");
+      await pingChange(p.id, (x) => Object.assign(x, { got }));                 // and whether Claude got it
     } catch (e) {
       toast(e.message || "Could not send the answer");
       if (el) el.querySelectorAll("button").forEach((b) => { b.disabled = false; });
@@ -3433,11 +3447,12 @@
       try {
         const since = Math.floor(Date.now() / 1000) - 5;
         await sendAnswer(p, text);
-        await pingChange(p.id, (x) => Object.assign(x, { answered: true }));      // answered: it deletes itself
-        if (pingOpen === p.id) closeRowMenu();                // and closes at once, without showing the answer back
+        await pingChange(p.id, (x) => Object.assign(x, { answered: true, said: String(text).trim().slice(0, 500), saidAt: Date.now() }));      // answered: its card in the chat says so for a little while
+        if (pingOpen === p.id) closeRowMenu();                // and the box closes at once
         toast("Answer sent");
-        const got = await answerGot(a.id, since);              // what became of it is told in a short line at the bottom
+        const got = await answerGot(a.id, since);              // what became of it: on the card in the chat, and in a short line at the bottom
         if (answers[a.id]) { answers[a.id].got = got; ls.set("cn.answers", JSON.stringify(answers)); }
+        await pingChange(p.id, (x) => Object.assign(x, { got }));
         toast(got ? "Claude got your answer" : "No sign that Claude got it. Answer on the PC too.");
       } catch (e) { toast(e.message || "Could not send the answer"); if (pingOpen === p.id) wirePingAnswer(p); }
     };
