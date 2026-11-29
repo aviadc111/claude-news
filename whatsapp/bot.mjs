@@ -36,8 +36,8 @@ const CONFIG = {
   reminderText: 'תזכורת להביא ציוד!',
   reminderMinutesBefore: 30,
   pollMinutesAfter: 60,                           // an hour after the training starts
-  pollTitle: (date) => `ציוד בתאריך ${date}`,     // date as 24.11.2026
-  pollOptions: ['כרית', 'שתי כריות', 'כרית ותיק'],
+  pollTitle: (t) => { const [, m, d] = t.date.split('-'); return `ציוד ${d}/${m}`; },   // "ציוד 30/11"
+  pollOptions: ['כרית🥊', 'שתי כריות🥊💥', 'כרית ותיק🥊🧳'],
   sendTo: 'me',                                   // 'group': into the group. 'me': to your own chat (trial period, from 2026-11-24)
   tellClaudeNews: true,                           // also tell the phone (Claude News) about every training noted and every send
   reportMisses: true,                             // trial: a group message mentioning אימון that was not understood is pushed to the phone (private)
@@ -477,7 +477,7 @@ async function watch() {
         }
         if (t.poll === 'pending') {
           if (now >= pollAt && now <= pollAt + CONFIG.pollLateHours * 3600_000) {
-            const poll = { name: CONFIG.pollTitle(t.display), values: CONFIG.pollOptions, selectableCount: 1 };
+            const poll = { name: CONFIG.pollTitle(t), values: CONFIG.pollOptions, selectableCount: 1 };
             if (await send({ poll }, `the poll for ${t.date}`)) { t.poll = 'sent'; changed = true; }
           } else if (now > pollAt + CONFIG.pollLateHours * 3600_000) { t.poll = 'skipped'; changed = true; log('poll for', t.date, 'is too late, skipped'); }
         }
