@@ -38,7 +38,7 @@ const CONFIG = {
   pollMinutesAfter: 60,                           // an hour after the training starts
   pollTitle: (t) => { const [, m, d] = t.date.split('-'); return `ציוד ${d}/${m}`; },   // "ציוד 30/11"
   pollOptions: ['כרית🥊', 'שתי כריות🥊💥', 'כרית ותיק🥊🧳'],
-  sendTo: 'me',                                   // 'group': into the group. 'me': to your own chat (trial period, from 2026-11-24)
+  sendTo: 'group',                                // 'group': into the group (since 2026-11-29). 'me': to your own chat (for testing)
   tellClaudeNews: true,                           // also tell the phone (Claude News) about every training noted and every send
   reportMisses: true,                             // trial: a group message mentioning אימון that was not understood is pushed to the phone (private)
   timeZone: 'Asia/Jerusalem',
