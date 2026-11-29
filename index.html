@@ -1231,7 +1231,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "10.2";
+  const APP_VERSION = "10.3";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2685,7 +2685,7 @@
         }
         return `<div class="qcard" data-ask="${esc(q.id)}"><div class="cwho">${esc(x.chat || "Another chat")} asks</div><div class="cq">${esc(x.main || q.title)}</div>`
           + (x.done ? `<div class="cdone">${esc(x.done)}</div>` : "")
-          + `<div class="cbtns">${optsOf(q).map((o, i) => `<button type="button" data-aopt="${i}">${esc(o)}</button>`).join("")}<button type="button" class="cown" data-aown>Write my own answer</button></div></div>`;
+          + `<div class="cbtns">${optsOf(q).map((o, i) => `<button type="button" data-aopt="${i}">${esc(o)}</button>`).join("")}${optsOf(q).length ? "" : `<button type="button" class="cown" data-aown>Write an answer</button>`}</div></div>`;      // v10.3: no "Write my own answer" beside the buttons (the user asked to take it out); only a question that came without buttons can be written to
       }).join(""));
       list.querySelectorAll(".qcard").forEach((el) => {
         const q = asks.find((y) => y.id === el.dataset.ask);
