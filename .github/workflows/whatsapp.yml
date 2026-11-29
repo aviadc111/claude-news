@@ -14,6 +14,11 @@ on:
         type: choice
         default: watch
         options: [watch, login-qr, login]
+      test:
+        description: "own-chat: right after connecting, send the reminder and the poll once to your own WhatsApp chat (the group gets nothing)"
+        type: choice
+        default: none
+        options: [none, own-chat]
 
 permissions:
   contents: write
@@ -54,6 +59,7 @@ jobs:
       - name: Watch the group (or pair with the phone)
         env:
           MODE: ${{ inputs.mode || 'watch' }}
+          TEST_SEND: ${{ inputs.test == 'own-chat' && 'me' || '' }}
           WA_AUTH_KEY: ${{ secrets.WA_AUTH_KEY }}            # encrypts the WhatsApp login kept in the state branch
           WA_PHONE: ${{ secrets.WA_PHONE }}                  # the WhatsApp number, for login only
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}

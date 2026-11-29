@@ -438,6 +438,7 @@ async function watch() {
   const started = Date.now();
   let sock = null, open = false, busy = false, closing = false, reconnects = 0;
   let received = 0, unreadable = 0;              // group messages this run (counts only; the log is public)
+  let testSent = false;
 
   const targetJid = () => CONFIG.sendTo === 'me' ? jidNormalizedUser(sock.user.id) : state.groupId;
 
@@ -579,6 +580,21 @@ async function watch() {
         state.groupId = await findGroup(sock);
         if (state.groupId) await saveState(state, 'schedule: group found');
         else log('the group was not found: check CONFIG.group against the exact group name');
+      }
+      // TEST_SEND=me (a workflow input): once, right after connecting, send the reminder and the
+      // poll to the user's own chat so they can see the wording. The group gets nothing from this.
+      if (process.env.TEST_SEND === 'me' && !testSent) {
+        testSent = true;
+        try {
+          const me = jidNormalizedUser(sock.user.id);
+          const z = zoned(Date.now());
+          const sample = { date: `${z.y}-${pad(z.m)}-${pad(z.d)}` };
+          await sock.sendMessage(me, { text: CONFIG.reminderText });
+          await sleep(1500);
+          await sock.sendMessage(me, { poll: { name: CONFIG.pollTitle(sample), values: CONFIG.pollOptions, selectableCount: 1 } });
+          log('test: the reminder and the poll were sent to the user\'s own chat');
+          tellPhone('WhatsApp watcher', 'Test: the reminder and the poll were sent to your own WhatsApp chat.').catch(() => {});
+        } catch (e) { log('test send failed:', e.message); }
       }
     }
     if (u.connection === 'close') {
