@@ -294,13 +294,13 @@ def slice_years(s, years):
 
 def analyze(ticker, name, series, cfg, ohl=None):
     s = series.dropna()
-    if len(s) < 7:
+    if len(s) < 2:                                            # a stock on its very first day: nothing to compare with yet
         return None
     lookback = int(cfg["lookback_days"])
     years = int(cfg["longterm_years"])
     last, prev = float(s.iloc[-1]), float(s.iloc[-2])
     day_pct = (last / prev - 1) * 100
-    chg5_pct = (last / float(s.iloc[-6]) - 1) * 100
+    chg5_pct = (last / float(s.iloc[max(-6, -len(s))]) - 1) * 100      # a newly listed stock: since its first day, until it has five
 
     window = s.iloc[-lookback:]
     high, low30 = float(window.max()), float(window.min())
@@ -370,6 +370,10 @@ def build_results(settings, cfg, closes, ohl=None):
         if r:
             results.append(r)
     got = {r["ticker"] for r in results}
+    misses = settings.setdefault("misses", {})                # new tickers the market gave nothing for: {ticker: runs in a row}
+    for t in [t for t in misses if t not in settings["tickers"] or t in got]:
+        del misses[t]
+        changed = True
     for ticker in list(settings["tickers"]):
         if ticker in got:
             if ticker not in settings["known"]:
@@ -385,11 +389,21 @@ def build_results(settings, cfg, closes, ohl=None):
                 print("new stock:", ticker, "=", name)
                 changed = True
         elif ticker not in settings["known"] and got:
-            # never had data, while other stocks do: not a real ticker
+            # Never had data, while other stocks do. A stock that has a price but only one day of them was
+            # listed today: it stays and waits for its second day. One that the market gave nothing for is
+            # not a real ticker, but only after three runs in a row (a single bad download happens).
+            if ticker in closes.columns and bool(closes[ticker].notna().any()):
+                print("too new, waiting for its second day of prices:", ticker)
+                continue
+            misses[ticker] = int(misses.get(ticker, 0)) + 1
+            changed = True
+            if misses[ticker] < 3:
+                print("no prices for", ticker, f"(run {misses[ticker]} of 3 before it is turned down)")
+                continue
             print("no such stock:", ticker)
+            del misses[ticker]
             del settings["tickers"][ticker]
             settings["rejected"][ticker] = utc_now()
-            changed = True
         else:
             print("no data this time for", ticker)
     if changed:
