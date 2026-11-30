@@ -371,15 +371,16 @@ async function publishTable(tab, text) {
   return r.ok;
 }
 
-// Column E of the sheet's "שמות" tab holds the names the user typed. It can be read without a
-// login once the sheet is shared as "anyone with the link can view". Returns rows, or null.
+// The sheet's "שמות" tab: A = phone, B = the name somebody typed, C = WhatsApp name, D = tag,
+// E = the person's number. It can be read without a login once the sheet is shared by link.
+// Returns rows shaped [number, , , , typed name] (what applyTypedNames expects), or null.
 async function readTypedNames() {
   const id = process.env.SHEET_ID;
   if (!id) return null;
   const url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=0&range=A1:E500&sheet=${encodeURIComponent('שמות')}`;
   const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
   if (!r.ok || !(r.headers.get('content-type') || '').includes('csv')) return null;   // not shared: a login page
-  return parseCsv(await r.text());
+  return parseCsv(await r.text()).map(r => [r[4], '', '', '', r[1]]);
 }
 
 function closeReason(update) {
