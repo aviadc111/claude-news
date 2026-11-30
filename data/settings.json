@@ -14,7 +14,7 @@
   "ESLT",
   "SKHY"
  ],
- "since": "SnVrEzg4o1C8",
+ "since": "DOIIuFRwSg3O",
  "updated": "2026-11-28T21:08:20+00:00",
  "tickers": {
   "AAPL": "Apple",
@@ -56,5 +56,6 @@
  "name_tried": [
   "ASML"
  ],
- "demo": true
+ "demo": true,
+ "misses": {}
 }
