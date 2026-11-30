@@ -28,7 +28,7 @@ const baileys = baileysModule.default?.default ? baileysModule.default : baileys
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
         makeCacheableSignalKeyStore, jidNormalizedUser, decryptPollVote } = baileys;
-import { normalise, bare, personId, setMembers, readVote, sheetPayload } from './equipment.mjs';
+import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv } from './equipment.mjs';
 
 // ----------------------------------------------------------------------------- settings
 const CONFIG = {
@@ -357,17 +357,29 @@ async function connect(onUpdate, onMessages, wire) {
   return sock;
 }
 
-// The equipment table goes to the Google Sheet's script (whatsapp/sheet/Code.gs). The answer
-// carries the names the user typed in the sheet's "שמות" tab.
-async function postToSheet(payload) {
-  const url = process.env.SHEET_URL;
-  if (!url) return null;
-  const r = await fetch(url, {
-    method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ token: process.env.SHEET_TOKEN || '', ...payload }), signal: AbortSignal.timeout(90_000),
+// The equipment table and the Google Sheet. The sheet is a plain sheet; each of its tabs pulls
+// its table with one formula from a private ntfy address (the secret SHEET_TOPIC plus the tab's
+// name), where the table is left as one line of text. Nothing here needs a Google login.
+async function publishTable(tab, text) {
+  const base = process.env.SHEET_TOPIC;
+  if (!base) return false;
+  const cfg = appChannel();
+  const r = await fetch(`${cfg.ntfy.replace(/\/$/, '')}/${base}-${tab}`, {
+    method: 'POST', body: text, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    signal: AbortSignal.timeout(30_000),
   });
-  const text = await r.text();
-  try { return JSON.parse(text); } catch { return { ok: false, error: `not JSON (HTTP ${r.status})` }; }
+  return r.ok;
+}
+
+// Column E of the sheet's "שמות" tab holds the names the user typed. It can be read without a
+// login once the sheet is shared as "anyone with the link can view". Returns rows, or null.
+async function readTypedNames() {
+  const id = process.env.SHEET_ID;
+  if (!id) return null;
+  const url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=0&range=A1:E500&sheet=${encodeURIComponent('שמות')}`;
+  const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  if (!r.ok || !(r.headers.get('content-type') || '').includes('csv')) return null;   // not shared: a login page
+  return parseCsv(await r.text());
 }
 
 function closeReason(update) {
@@ -490,18 +502,23 @@ async function watch() {
     if (!dataTimer) dataTimer = setTimeout(write, 15_000);
   };
   const syncSheet = async () => {
-    if (!process.env.SHEET_URL || sheetBusy || closing || !state.groupId) return;
+    if (!process.env.SHEET_TOPIC || sheetBusy || closing || !state.groupId) return;
     sheetBusy = true;
     try {
-      const seq = data.unknownSeq;
-      const res = await postToSheet(sheetPayload(data, state.groupId));
-      if (!res?.ok) { if (sheetOk !== false) log('the sheet did not accept the table:', res?.error || 'no answer'); sheetOk = false; return; }
-      if (sheetOk !== true) log('the sheet is connected and up to date');
-      sheetOk = true;
-      const typed = res.names || {};
-      if (JSON.stringify(typed) !== JSON.stringify(data.names)) { data.names = typed; saveData(); sheetSoon(); }
-      else if (seq !== data.unknownSeq) saveData();
-    } catch (e) { if (sheetOk !== false) log('could not reach the sheet:', e.name); sheetOk = false; }
+      const seq = data.peopleSeq;
+      let changed = false;
+      const typed = await readTypedNames().catch(() => null);
+      if (typed && applyTypedNames(data, typed)) changed = true;
+      // a tab is sent when it changed, and again every 6 hours (the address forgets after 12)
+      for (const [tab, rows] of Object.entries(sheetTabs(data, state.groupId))) {
+        const text = encodeTable(rows), h = sha256hex(text), last = data.published[tab];
+        if (last && last.h === h && Date.now() - last.at < 6 * 3600_000) continue;
+        if (await publishTable(tab, text)) { data.published[tab] = { h, at: Date.now() }; changed = true; }
+        else { if (sheetOk !== false) log('could not publish a table for the sheet'); sheetOk = false; }
+      }
+      if (changed && sheetOk !== true) { log('the tables for the sheet are published'); sheetOk = true; }
+      if (changed || seq !== data.peopleSeq) saveData();
+    } catch (e) { if (sheetOk !== false) log('could not update the sheet:', e.name); sheetOk = false; }
     finally { sheetBusy = false; }
   };
   const sheetSoon = () => { if (!sheetTimer) sheetTimer = setTimeout(() => { sheetTimer = null; syncSheet(); }, 8_000); };

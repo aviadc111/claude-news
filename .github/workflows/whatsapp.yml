@@ -60,8 +60,8 @@ jobs:
         env:
           MODE: ${{ inputs.mode || 'watch' }}
           TEST_SEND: ${{ inputs.test == 'own-chat' && 'me' || inputs.test == 'test-group-poll' && 'test-group' || '' }}
-          SHEET_URL: ${{ secrets.SHEET_URL }}                # the Google Sheet's script that receives the equipment table
-          SHEET_TOKEN: ${{ secrets.SHEET_TOKEN }}
+          SHEET_TOPIC: ${{ secrets.SHEET_TOPIC }}            # private address the Google Sheet pulls the equipment table from
+          SHEET_ID: ${{ secrets.SHEET_ID }}                  # the sheet itself, to read the names typed in its "שמות" tab
           WA_AUTH_KEY: ${{ secrets.WA_AUTH_KEY }}            # encrypts the WhatsApp login kept in the state branch
           WA_PHONE: ${{ secrets.WA_PHONE }}                  # the WhatsApp number, for login only
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}

@@ -11,10 +11,12 @@
 //   alias:   { anyWhatsAppIdOfThePerson: personId }
 //   members: { chat: [personId] }                                           the group's member list
 //   names:   { personId: "name typed in the sheet" }
+//   published: { tab: { h, at } }                                           what the sheet was last given
 // }
+// Every person has a running number (`no`): it is their row in the sheet's "שמות" tab.
 
 export function emptyData() {
-  return { polls: {}, votes: {}, people: {}, alias: {}, members: {}, names: {}, unknownSeq: 0 };
+  return { polls: {}, votes: {}, people: {}, alias: {}, members: {}, names: {}, peopleSeq: 0, published: {} };
 }
 
 export function normalise(data) {             // fills in parts an older file does not have
@@ -52,7 +54,7 @@ function merge(data, into, from) {             // two records turned out to be t
   if (into === from) return;
   const a = data.people[into] = data.people[into] || {}, b = data.people[from] || {};
   a.tags = { ...(b.tags || {}), ...(a.tags || {}) };
-  for (const k of ['phone', 'lid', 'waName', 'contactName', 'unknownNo']) if (a[k] == null && b[k] != null) a[k] = b[k];
+  for (const k of ['phone', 'lid', 'waName', 'contactName', 'no']) if (a[k] == null && b[k] != null) a[k] = b[k];
   delete data.people[from];
   for (const [k, v] of Object.entries(data.alias)) if (v === from) data.alias[k] = into;
   for (const votes of Object.values(data.votes)) {
@@ -76,7 +78,14 @@ export function setMembers(data, chat, participants) {
 }
 
 // What a person is called: the name typed in the sheet, then their tag in that group, then the
-// name the user saved in their contacts, then their own WhatsApp name, then "לא ידוע N".
+// name the user saved in their contacts, then their own WhatsApp name, then "לא ידוע N" where N
+// is the person's row number in the "שמות" tab.
+export function numberOf(data, id) {
+  const p = data.people[id] = data.people[id] || {};
+  if (!p.no) { data.peopleSeq = (data.peopleSeq || 0) + 1; p.no = data.peopleSeq; }
+  return p.no;
+}
+
 export function nameOf(data, id, chat) {
   const p = data.people[id] || {};
   const typed = (data.names[id] || '').trim();
@@ -85,8 +94,7 @@ export function nameOf(data, id, chat) {
   if (tag.trim()) return tag.trim();
   if ((p.contactName || '').trim()) return p.contactName.trim();
   if ((p.waName || '').trim()) return p.waName.trim();
-  if (!p.unknownNo) { data.unknownSeq = (data.unknownSeq || 0) + 1; p.unknownNo = data.unknownSeq; data.people[id] = p; }
-  return `לא ידוע ${p.unknownNo}`;
+  return `לא ידוע ${numberOf(data, id)}`;
 }
 
 // What an answer counts as. Works on the answer's words, so emoji and wording changes are fine.
@@ -172,4 +180,83 @@ export function sheetPayload(data, mainChat) {
              tag: (p.tags && (p.tags[mainChat] || Object.values(p.tags)[0])) || '' };
   }).sort((a, b) => a.id.localeCompare(b.id));
   return { tables, people };
+}
+
+// ---- the sheet -----------------------------------------------------------------------------
+// The sheet is a plain Google Sheet. Each tab pulls its table with one formula from a private
+// address, where the watcher leaves the table as one line of text: rows joined by "~", cells by "^".
+
+const clean = (v) => String(v ?? '').replace(/[~^",\r\n]+/g, ' ').trim();
+const bytes = (t) => new TextEncoder().encode(t).length;
+
+export function encodeTable(rows, maxBytes = 3800) {   // one ntfy message holds 4096 bytes
+  const out = [];
+  let size = 0;
+  for (const r of rows) {
+    const line = r.map(clean).join('^');
+    if (size + bytes(line) + 1 > maxBytes) { out.push('...'); break; }
+    out.push(line);
+    size += bytes(line) + 1;
+  }
+  return out.join('~');
+}
+
+// "+972521234567" -> "052-1234567" (kept as text: a bare number would lose its zero in the sheet)
+export function phoneText(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('972') && d.length >= 11) return `0${d.slice(3, 5)}-${d.slice(5)}`;
+  return `+${d.slice(0, 3)} ${d.slice(3)}`;
+}
+
+// The four tabs as rows: main ("ציוד"), test ("בדיקה"), detail ("פירוט"), names ("שמות").
+export function sheetTabs(data, mainChat) {
+  const { tables, people } = sheetPayload(data, mainChat);
+  const rowsOf = (tab, header) => {
+    const t = tables.find(x => x.tab === tab);
+    return t ? [t.header, ...t.rows.map(r => r.filter((_, i) => i !== t.idCol))] : [header];
+  };
+  const header = ['שם', 'כריות', 'תיק', 'פעמים שלקח משהו'];
+  const names = people.map(p => ({ ...p, no: numberOf(data, p.id) })).sort((a, b) => a.no - b.no)
+    .map(p => [p.no, phoneText(p.phone), p.waName || p.contact, p.tag]);
+  return {
+    main: rowsOf('ציוד', header),
+    test: rowsOf('בדיקה', header),
+    detail: rowsOf('פירוט', ['תאריך', 'סוג', 'שם', 'תשובה']),
+    names: [['מס׳', 'טלפון', 'שם בוואטסאפ', 'תג בקבוצה'], ...names],
+  };
+}
+
+// The names the user typed in column E of the "שמות" tab. `rows` is that tab read back
+// (A = the person's number, E = the typed name). Returns true when something changed.
+export function applyTypedNames(data, rows) {
+  const byNo = {};
+  for (const [id, p] of Object.entries(data.people)) if (p.no) byNo[p.no] = id;
+  const typed = {};
+  for (const r of rows || []) {
+    const no = Number(String(r[0] ?? '').trim());
+    const name = String(r[4] ?? '').trim();
+    if (no && byNo[no] && name) typed[byNo[no]] = name;
+  }
+  const changed = JSON.stringify(typed) !== JSON.stringify(data.names || {});
+  if (changed) data.names = typed;
+  return changed;
+}
+
+export function parseCsv(text) {               // enough for Google's CSV export: quotes and commas
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
 }
