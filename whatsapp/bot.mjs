@@ -27,7 +27,8 @@ import { fileURLToPath } from 'node:url';
 const baileys = baileysModule.default?.default ? baileysModule.default : baileysModule;
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
-        makeCacheableSignalKeyStore, jidNormalizedUser } = baileys;
+        makeCacheableSignalKeyStore, jidNormalizedUser, decryptPollVote } = baileys;
+import { normalise, bare, personId, setMembers, readVote, sheetPayload } from './equipment.mjs';
 
 // ----------------------------------------------------------------------------- settings
 const CONFIG = {
@@ -44,6 +45,8 @@ const CONFIG = {
   timeZone: 'Asia/Jerusalem',
   pollLateHours: 3,                               // a poll more than this late is not sent
   messageMaxAgeHours: 36,                         // older group messages are ignored (history, not news)
+  testGroup: 'מייקי עם רישיון',                   // the workflow's test "test-group-poll" sends the poll here once
+  sheetEveryMinutes: 10,                          // the equipment table goes to the Google Sheet this often, and after every vote
 };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -52,6 +55,7 @@ const STATE_DIR = path.resolve(process.env.STATE_DIR || path.join(ROOT, 'state')
 const AUTH_FILE = path.join(STATE_DIR, 'auth.enc');
 const STATE_FILE = path.join(STATE_DIR, 'state.json');
 const LOGIN_NEEDED = path.join(STATE_DIR, 'LOGIN_NEEDED');
+const EQUIP_FILE = path.join(STATE_DIR, 'equipment.enc');        // votes, names and phone numbers: encrypted
 const AUTH_DIR = path.join(process.env.RUNNER_TEMP || HERE, 'wa-auth');
 const MODE = process.env.MODE || 'watch';
 const MAX_HOURS = Number(process.env.MAX_HOURS || 5.5);
@@ -221,6 +225,22 @@ function encryptDir(dir) {
   return Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64') + '\n';
 }
 
+function encryptText(text) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key(), iv);
+  const enc = Buffer.concat([c.update(Buffer.from(text)), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64') + '\n';
+}
+
+function decryptText(b64) {
+  const buf = Buffer.from(b64.trim(), 'base64');
+  const d = crypto.createDecipheriv('aes-256-gcm', key(), buf.subarray(0, 12));
+  d.setAuthTag(buf.subarray(12, 28));
+  return Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString();
+}
+
+const sha256hex = (text) => crypto.createHash('sha256').update(Buffer.from(text)).digest('hex');
+
 function decryptToDir(b64, dir) {
   const buf = Buffer.from(b64.trim(), 'base64');
   const d = crypto.createDecipheriv('aes-256-gcm', key(), buf.subarray(0, 12));
@@ -305,7 +325,7 @@ const newerRunWaiting = async () => (await otherRuns()).some(run => run.run_numb
 const olderRunRunning = async () => (await otherRuns()).some(run => run.run_number < Number(process.env.GITHUB_RUN_NUMBER));
 
 // ----------------------------------------------------------------------------- WhatsApp
-async function connect(onUpdate, onMessages) {
+async function connect(onUpdate, onMessages, wire) {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   // While pairing, the library's own log helps to see where linking fails. The job's log is
   // public, so every long run of digits (phone numbers, ids) is masked before it is written.
@@ -333,20 +353,34 @@ async function connect(onUpdate, onMessages) {
   });
   sock.ev.on('connection.update', (u) => onUpdate(sock, u));
   if (onMessages) sock.ev.on('messages.upsert', (u) => onMessages(sock, u));
+  if (wire) wire(sock);
   return sock;
+}
+
+// The equipment table goes to the Google Sheet's script (whatsapp/sheet/Code.gs). The answer
+// carries the names the user typed in the sheet's "שמות" tab.
+async function postToSheet(payload) {
+  const url = process.env.SHEET_URL;
+  if (!url) return null;
+  const r = await fetch(url, {
+    method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ token: process.env.SHEET_TOKEN || '', ...payload }), signal: AbortSignal.timeout(90_000),
+  });
+  const text = await r.text();
+  try { return JSON.parse(text); } catch { return { ok: false, error: `not JSON (HTTP ${r.status})` }; }
 }
 
 function closeReason(update) {
   return update.lastDisconnect?.error?.output?.statusCode;
 }
 
-async function findGroup(sock) {
+async function findGroup(sock, name = CONFIG.group, what = 'the watched group') {
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const groups = await sock.groupFetchAllParticipating();
   const list = Object.values(groups);
-  const hit = list.find(g => norm(g.subject) === norm(CONFIG.group))
-    || list.find(g => norm(g.subject).startsWith(norm(CONFIG.group).replace(/[^֐-׿\w ]+$/, '').trim()));
-  log(`groups on this account: ${list.length}; the watched group was ${hit ? '' : 'NOT '}found`);
+  const hit = list.find(g => norm(g.subject) === norm(name))
+    || list.find(g => norm(g.subject).startsWith(norm(name).replace(/[^֐-׿\w ]+$/, '').trim()));
+  log(`groups on this account: ${list.length}; ${what} was ${hit ? '' : 'NOT '}found`);
   return hit?.id || null;
 }
 
@@ -440,17 +474,103 @@ async function watch() {
   let received = 0, unreadable = 0;              // group messages this run (counts only; the log is public)
   let testSent = false;
 
+  // ---- the equipment table (equipment.mjs): votes on our polls, names, and the Google Sheet
+  let data = normalise(null);
+  try { if (fs.existsSync(EQUIP_FILE)) data = normalise(JSON.parse(decryptText(fs.readFileSync(EQUIP_FILE, 'utf8')))); }
+  catch (e) { log('could not read the equipment data:', e.message); }
+  let votesRead = 0, votesFailed = 0, dataTimer = null, sheetTimer = null, sheetBusy = false, sheetOk = null;
+  const saveData = (now = false) => {
+    const write = () => {
+      dataTimer = null;
+      try { fs.writeFileSync(EQUIP_FILE, encryptText(JSON.stringify(data))); }
+      catch (e) { log('could not save the equipment data:', e.message); return; }
+      return commitState('equipment: saved');
+    };
+    if (now) { if (dataTimer) clearTimeout(dataTimer); return write(); }
+    if (!dataTimer) dataTimer = setTimeout(write, 15_000);
+  };
+  const syncSheet = async () => {
+    if (!process.env.SHEET_URL || sheetBusy || closing || !state.groupId) return;
+    sheetBusy = true;
+    try {
+      const seq = data.unknownSeq;
+      const res = await postToSheet(sheetPayload(data, state.groupId));
+      if (!res?.ok) { if (sheetOk !== false) log('the sheet did not accept the table:', res?.error || 'no answer'); sheetOk = false; return; }
+      if (sheetOk !== true) log('the sheet is connected and up to date');
+      sheetOk = true;
+      const typed = res.names || {};
+      if (JSON.stringify(typed) !== JSON.stringify(data.names)) { data.names = typed; saveData(); sheetSoon(); }
+      else if (seq !== data.unknownSeq) saveData();
+    } catch (e) { if (sheetOk !== false) log('could not reach the sheet:', e.name); sheetOk = false; }
+    finally { sheetBusy = false; }
+  };
+  const sheetSoon = () => { if (!sheetTimer) sheetTimer = setTimeout(() => { sheetTimer = null; syncSheet(); }, 8_000); };
+  const dataChanged = () => { saveData(); sheetSoon(); };
+  const myIds = () => [sock?.user?.id, sock?.user?.lid].map(bare).filter(Boolean);
+  const trackedChats = () => new Set([state.groupId, ...Object.values(data.polls).map(p => p.chat)].filter(Boolean));
+  const rememberPoll = (sent, chat, date, title, test = false) => {
+    const secret = sent?.message?.messageContextInfo?.messageSecret;
+    if (!sent?.key?.id || !secret) { log('the poll was sent but its key was not kept: its votes cannot be read'); return; }
+    data.polls[sent.key.id] = { chat, date, title, options: [...CONFIG.pollOptions],
+      secret: Buffer.from(secret).toString('base64'), test, sentAt: Date.now() };
+    dataChanged();
+  };
+  const seedMembers = async () => {              // the member lists of the groups we count in
+    for (const chat of trackedChats()) {
+      try { if (setMembers(data, chat, (await sock.groupMetadata(chat)).participants)) dataChanged(); }
+      catch (e) { log('could not read a group\'s member list:', String(e.message).slice(0, 60)); }
+    }
+    const me = personId(data, ...myIds());
+    if (me && !data.people[me].waName && sock.user?.name) { data.people[me].waName = sock.user.name; dataChanged(); }
+  };
+  const tagOf = (msg) => {                       // the sender's tag in this group travels with their messages
+    for (const v of Object.values(unwrap(msg.message))) {
+      const label = v?.contextInfo?.memberLabel?.label;
+      if (label) return String(label).slice(0, 60);
+    }
+    return '';
+  };
+  const learn = (msg) => {                       // what a person is called: their WhatsApp name and their group tag
+    if (msg.key?.fromMe) return;
+    const chat = msg.key.remoteJid;
+    const id = personId(data, msg.key.participant, msg.key.participantAlt);
+    if (!id) return;
+    const p = data.people[id];
+    let changed = false;
+    if (msg.pushName && p.waName !== msg.pushName) { p.waName = msg.pushName; changed = true; }
+    const tag = tagOf(msg);
+    if (tag && p.tags?.[chat] !== tag) { p.tags = { ...(p.tags || {}), [chat]: tag }; changed = true; }
+    if (changed) dataChanged();
+  };
+  const wire = (s) => {
+    s.ev.on('group.member-tag.update', (u) => {  // somebody set or changed their tag in a group
+      if (!trackedChats().has(u.groupId) || !u.label) return;
+      const id = personId(data, u.participant, u.participantAlt);
+      if (!id) return;
+      const p = data.people[id], tag = String(u.label).slice(0, 60);
+      if (p.tags?.[u.groupId] !== tag) { p.tags = { ...(p.tags || {}), [u.groupId]: tag }; dataChanged(); }
+    });
+    const contacts = (list) => {                 // names the user saved in their contacts, for people we already count
+      for (const c of list || []) {
+        const k = data.alias[bare(c.id) || ''];
+        if (k && c.name && data.people[k] && data.people[k].contactName !== c.name) { data.people[k].contactName = c.name; dataChanged(); }
+      }
+    };
+    s.ev.on('contacts.upsert', contacts);
+    s.ev.on('contacts.update', contacts);
+  };
+
   const targetJid = () => CONFIG.sendTo === 'me' ? jidNormalizedUser(sock.user.id) : state.groupId;
 
   const send = async (content, what) => {
     if (DRY) { log('DRY: would send', what); return true; }
     if (!open || !targetJid()) { log('cannot send', what, '(not connected or no target)'); return false; }
-    await sock.sendMessage(targetJid(), content);
+    const sent = await sock.sendMessage(targetJid(), content);
     log('sent', what);
     if (CONFIG.tellClaudeNews) {
       tellPhone('WhatsApp watcher', `Sent ${what} to ${CONFIG.sendTo === 'me' ? 'your own chat' : 'the group'}.`).catch(() => {});
     }
-    return true;
+    return sent || true;
   };
 
   const nextDue = () => {
@@ -479,7 +599,11 @@ async function watch() {
         if (t.poll === 'pending') {
           if (now >= pollAt && now <= pollAt + CONFIG.pollLateHours * 3600_000) {
             const poll = { name: CONFIG.pollTitle(t), values: CONFIG.pollOptions, selectableCount: 1 };
-            if (await send({ poll }, `the poll for ${t.date}`)) { t.poll = 'sent'; changed = true; }
+            const sent = await send({ poll }, `the poll for ${t.date}`);
+            if (sent) {
+              t.poll = 'sent'; changed = true;
+              if (sent !== true) rememberPoll(sent, targetJid(), t.date, poll.name);   // so its votes can be read
+            }
           } else if (now > pollAt + CONFIG.pollLateHours * 3600_000) { t.poll = 'skipped'; changed = true; log('poll for', t.date, 'is too late, skipped'); }
         }
       }
@@ -495,6 +619,18 @@ async function watch() {
     if (type !== 'notify' || !state.groupId) return;
     let changed = false;
     for (const msg of messages) {
+      // a vote on one of our own polls (in the group or in a test group)
+      const pu = msg.message && unwrap(msg.message).pollUpdateMessage;
+      if (pu) {
+        try {
+          const r = readVote(data, { key: msg.key, pu, ts: toNum(pu.senderTimestampMs) || timestampMs(msg) },
+                             myIds(), decryptPollVote, sha256hex);
+          if (r?.failed) votesFailed++;
+          else if (r) { votesRead++; learn(msg); if (r.changed) dataChanged(); }
+        } catch (e) { votesFailed++; }
+        continue;
+      }
+      if (msg.message && trackedChats().has(msg.key?.remoteJid)) learn(msg);
       if (msg.key?.remoteJid !== state.groupId || !msg.key?.id) continue;
       received++;
       if (!msg.message || msg.messageStubType) { unreadable++; continue; }   // could not be decrypted (yet): WhatsApp re-sends it
@@ -564,8 +700,9 @@ async function watch() {
   const finish = async (why, code = 0) => {
     if (closing) return;
     closing = true;
-    log('ending:', why, `(group messages this run: ${received}, unreadable: ${unreadable})`);
-    clearInterval(tickTimer); clearInterval(handTimer);
+    log('ending:', why, `(group messages this run: ${received}, unreadable: ${unreadable}; votes read: ${votesRead}, votes unreadable: ${votesFailed})`);
+    clearInterval(tickTimer); clearInterval(handTimer); clearInterval(sheetEvery);
+    try { await saveData(true); } catch {}
     try { await saveAuth('run ended', true); } catch {}
     await committing;
     try { sock?.end?.(); } catch {}
@@ -596,6 +733,27 @@ async function watch() {
           tellPhone('WhatsApp watcher', 'Test: the reminder and the poll were sent to your own WhatsApp chat.').catch(() => {});
         } catch (e) { log('test send failed:', e.message); }
       }
+      // TEST_SEND=test-group: once, send the equipment poll to CONFIG.testGroup and count its votes
+      // in the sheet's "בדיקה" tab. The watched group gets nothing from this.
+      if (process.env.TEST_SEND === 'test-group' && !testSent) {
+        testSent = true;
+        try {
+          const chat = await findGroup(sock, CONFIG.testGroup, 'the test group');
+          if (!chat) {
+            tellPhone('WhatsApp watcher', 'Test: the test group was not found, so no poll was sent.').catch(() => {});
+          } else {
+            const z = zoned(Date.now());
+            const date = `${z.y}-${pad(z.m)}-${pad(z.d)}`;
+            const name = CONFIG.pollTitle({ date });
+            const sent = await sock.sendMessage(chat, { poll: { name, values: CONFIG.pollOptions, selectableCount: 1 } });
+            rememberPoll(sent, chat, date, name, true);
+            log('test: the poll was sent to the test group');
+            tellPhone('WhatsApp watcher', 'Test: the poll was sent to the test group. Votes on it are counted in the sheet.').catch(() => {});
+          }
+        } catch (e) { log('test send failed:', e.message); }
+      }
+      await seedMembers();
+      sheetSoon();
     }
     if (u.connection === 'close') {
       open = false;
@@ -612,12 +770,13 @@ async function watch() {
       if (++reconnects > 8) return finish('could not stay connected', 1);
       log('connection closed (code', code, '); reconnecting in a moment');
       await sleep(Math.min(60_000, 3000 * reconnects));
-      if (!closing) sock = await connect(onUpdate, onMessages);
+      if (!closing) sock = await connect(onUpdate, onMessages, wire);
     }
   };
 
-  sock = await connect(onUpdate, onMessages);
+  sock = await connect(onUpdate, onMessages, wire);
   const tickTimer = setInterval(tick, 20_000);
+  const sheetEvery = setInterval(syncSheet, CONFIG.sheetEveryMinutes * MIN);   // also picks up names typed in the sheet
   // encryption keys for the group arrive without a creds.update: save the whole key folder regularly
   const keysTimer = setInterval(() => { if (!closing) saveAuth('keys saved'); }, 5 * MIN);
   process.on('exit', () => clearInterval(keysTimer));

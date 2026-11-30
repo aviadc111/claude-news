@@ -15,10 +15,10 @@ on:
         default: watch
         options: [watch, login-qr, login]
       test:
-        description: "own-chat: right after connecting, send the reminder and the poll once to your own WhatsApp chat (the group gets nothing)"
+        description: "own-chat: send the reminder and the poll once to your own WhatsApp chat. test-group-poll: send the poll once to the test group and count its votes in the sheet. The watched group gets nothing from either"
         type: choice
         default: none
-        options: [none, own-chat]
+        options: [none, own-chat, test-group-poll]
 
 permissions:
   contents: write
@@ -59,7 +59,9 @@ jobs:
       - name: Watch the group (or pair with the phone)
         env:
           MODE: ${{ inputs.mode || 'watch' }}
-          TEST_SEND: ${{ inputs.test == 'own-chat' && 'me' || '' }}
+          TEST_SEND: ${{ inputs.test == 'own-chat' && 'me' || inputs.test == 'test-group-poll' && 'test-group' || '' }}
+          SHEET_URL: ${{ secrets.SHEET_URL }}                # the Google Sheet's script that receives the equipment table
+          SHEET_TOKEN: ${{ secrets.SHEET_TOKEN }}
           WA_AUTH_KEY: ${{ secrets.WA_AUTH_KEY }}            # encrypts the WhatsApp login kept in the state branch
           WA_PHONE: ${{ secrets.WA_PHONE }}                  # the WhatsApp number, for login only
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
