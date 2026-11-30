@@ -7,18 +7,19 @@
 //        "שמות"   one row per group member. Column E is yours: type the real name there once and
 //                 it is used everywhere. The script never changes column E.
 //
-// Setup: Extensions > Apps Script, paste this file, put the token below, then
+// Setup: Extensions > Apps Script, paste this file, then
 // Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone > Deploy.
-// The web app URL and the token go to the watcher as the secrets SHEET_URL and SHEET_TOKEN.
+// The web app URL goes to the watcher as the secret SHEET_URL. No secret is written in this file:
+// the first request that arrives registers its token (the watcher's SHEET_TOKEN), and from then
+// on only requests with that token are accepted.
 
-const TOKEN = 'PASTE_THE_TOKEN_HERE';
 const NAMES_TAB = 'שמות';
 const NAMES_HEADER = ['מזהה', 'טלפון', 'שם בוואטסאפ', 'תג בקבוצה', 'שם (אפשר לערוך)'];
 
 function doPost(e) {
   let data;
   try { data = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad json' }); }
-  if (!data || data.token !== TOKEN) return out_({ ok: false, error: 'bad token' });
+  if (!data || !tokenOk_(String(data.token || ''))) return out_({ ok: false, error: 'bad token' });
   const lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
@@ -31,6 +32,14 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function tokenOk_(token) {
+  if (token.length < 20) return false;
+  const props = PropertiesService.getScriptProperties();
+  const known = props.getProperty('TOKEN');
+  if (!known) { props.setProperty('TOKEN', token); return true; }   // the first caller registers
+  return known === token;
 }
 
 function doGet() {
