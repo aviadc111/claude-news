@@ -136,52 +136,6 @@ export function readVote(data, { key, pu, ts }, me, decrypt, sha256hex) {
   return { pollId, changed, id };
 }
 
-// The rows for the sheet. Every table row starts with the person's id and a fallback name; the
-// sheet's script swaps in the name typed in the "שמות" tab and drops the id column.
-export function sheetPayload(data, mainChat) {
-  const chats = [...new Set([mainChat, ...Object.values(data.polls).map(p => p.chat)].filter(Boolean))];
-  const tables = [];
-  let testNo = 0;
-  for (const chat of chats) {
-    const polls = Object.entries(data.polls).filter(([, p]) => p.chat === chat);
-    if (chat !== mainChat && !polls.length) continue;
-    const totals = {};
-    for (const id of data.members[chat] || []) totals[id] = { pillows: 0, bag: 0, took: 0 };
-    for (const [pollId] of polls) {
-      for (const [id, v] of Object.entries(data.votes[pollId] || {})) {
-        const c = countsFor(v.options);
-        const t = totals[id] = totals[id] || { pillows: 0, bag: 0, took: 0 };
-        t.pillows += c.pillows; t.bag += c.bag; t.took += c.took;
-      }
-    }
-    const rows = Object.entries(totals)
-      .map(([id, t]) => [id, nameOf(data, id, chat), t.pillows, t.bag, t.took])
-      .sort((a, b) => b[4] - a[4] || String(a[1]).localeCompare(String(b[1]), 'he'));
-    tables.push({
-      tab: chat === mainChat ? 'ציוד' : `בדיקה${++testNo > 1 ? ' ' + testNo : ''}`,
-      header: ['שם', 'כריות', 'תיק', 'פעמים שלקח משהו'],
-      rows, idCol: 0, nameCol: 1,
-    });
-  }
-  const detail = [];
-  for (const [pollId, p] of Object.entries(data.polls)) {
-    for (const [id, v] of Object.entries(data.votes[pollId] || {})) {
-      detail.push([id, p.date, p.chat === mainChat ? 'אימון' : 'בדיקה', nameOf(data, id, p.chat), (v.options || []).join(', ') || 'ביטל הצבעה']);
-    }
-  }
-  detail.sort((a, b) => String(b[1]).localeCompare(String(a[1])) || String(a[3]).localeCompare(String(b[3]), 'he'));
-  tables.push({ tab: 'פירוט', header: ['תאריך', 'סוג', 'שם', 'תשובה'], rows: detail, idCol: 0, nameCol: 3 });
-
-  const inAnyChat = new Set(chats.flatMap(c => data.members[c] || []));
-  for (const votes of Object.values(data.votes)) for (const id of Object.keys(votes)) inAnyChat.add(id);
-  const people = [...inAnyChat].map(id => {
-    const p = data.people[id] || {};
-    return { id, phone: p.phone || '', waName: p.waName || '', contact: p.contactName || '',
-             tag: (p.tags && (p.tags[mainChat] || Object.values(p.tags)[0])) || '' };
-  }).sort((a, b) => a.id.localeCompare(b.id));
-  return { tables, people };
-}
-
 // ---- the sheet -----------------------------------------------------------------------------
 // The sheet is a plain Google Sheet. Each tab pulls its table with one formula from a private
 // address, where the watcher leaves the table as one line of text: rows joined by "~", cells by "^".
@@ -210,20 +164,53 @@ export function phoneText(phone) {
 }
 
 // The four tabs as rows: main ("ציוד"), test ("בדיקה"), detail ("פירוט"), names ("שמות").
+// A table lists only people who took something, the one who took the most times first. Its first
+// column is the person's number (their row in "שמות"): the sheet's formula uses it to show the
+// name typed there, and drops it. A vote that was removed counts for nothing and is not listed.
 export function sheetTabs(data, mainChat) {
-  const { tables, people } = sheetPayload(data, mainChat);
-  const rowsOf = (tab, header) => {
-    const t = tables.find(x => x.tab === tab);
-    return t ? [t.header, ...t.rows.map(r => r.filter((_, i) => i !== t.idCol))] : [header];
+  const chats = [...new Set([mainChat, ...Object.values(data.polls).map(p => p.chat)].filter(Boolean))];
+  const phoneOf = (id) => phoneText((data.people[id] || {}).phone);
+  const table = (chat) => {
+    const totals = {};
+    for (const [pollId, p] of Object.entries(data.polls)) {
+      if (!chat || p.chat !== chat) continue;
+      for (const [id, v] of Object.entries(data.votes[pollId] || {})) {
+        const c = countsFor(v.options);
+        if (!c.took) continue;
+        const t = totals[id] = totals[id] || { pillows: 0, bag: 0, took: 0 };
+        t.pillows += c.pillows; t.bag += c.bag; t.took += c.took;
+      }
+    }
+    const rows = Object.entries(totals)
+      .map(([id, t]) => [numberOf(data, id), nameOf(data, id, chat), phoneOf(id), t.pillows, t.bag, t.took])
+      .sort((a, b) => b[5] - a[5] || b[3] - a[3] || b[4] - a[4] || String(a[1]).localeCompare(String(b[1]), 'he'));
+    return [['#', 'שם', 'מספר', 'כריות', 'תיק', 'פעמים שלקח משהו'], ...rows];
   };
-  const header = ['שם', 'כריות', 'תיק', 'פעמים שלקח משהו'];
-  const names = people.map(p => ({ ...p, no: numberOf(data, p.id) })).sort((a, b) => a.no - b.no)
-    .map(p => [p.no, phoneText(p.phone), p.waName || p.contact, p.tag]);
+
+  const detail = [];
+  for (const [pollId, p] of Object.entries(data.polls)) {
+    for (const [id, v] of Object.entries(data.votes[pollId] || {})) {
+      if (!(v.options || []).length) continue;
+      const [y, m, d] = String(p.date).split('-');
+      detail.push({ date: p.date, name: nameOf(data, id, p.chat),
+        row: [numberOf(data, id), `${d}.${m}.${y}`, p.chat === mainChat ? 'אימון' : 'בדיקה', nameOf(data, id, p.chat), phoneOf(id), v.options.join(' + ')] });
+    }
+  }
+  detail.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, 'he'));
+
+  const everyone = new Set(chats.flatMap(c => data.members[c] || []));
+  for (const votes of Object.values(data.votes)) for (const id of Object.keys(votes)) everyone.add(id);
+  const names = [...everyone].map(id => {
+    const q = data.people[id] || {};
+    const tag = (q.tags && (q.tags[mainChat] || Object.values(q.tags)[0])) || '';
+    return [numberOf(data, id), phoneOf(id), q.waName || q.contactName || '', tag];
+  }).sort((a, b) => a[0] - b[0]);
+
   return {
-    main: rowsOf('ציוד', header),
-    test: rowsOf('בדיקה', header),
-    detail: rowsOf('פירוט', ['תאריך', 'סוג', 'שם', 'תשובה']),
-    names: [['מס׳', 'טלפון', 'שם בוואטסאפ', 'תג בקבוצה'], ...names],
+    main: table(mainChat),
+    test: table(chats.find(c => c !== mainChat)),
+    detail: [['#', 'תאריך', 'סוג', 'שם', 'מספר', 'תשובה'], ...detail.map(x => x.row)],
+    names: [['מס׳', 'מספר', 'שם בוואטסאפ', 'תג בקבוצה'], ...names],
   };
 }
 

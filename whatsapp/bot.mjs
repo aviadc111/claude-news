@@ -485,6 +485,7 @@ async function watch() {
   let sock = null, open = false, busy = false, closing = false, reconnects = 0;
   let received = 0, unreadable = 0;              // group messages this run (counts only; the log is public)
   let testSent = false;
+  const ownSent = new Set();                     // ids of the messages this run sent
 
   // ---- the equipment table (equipment.mjs): votes on our polls, names, and the Google Sheet
   let data = normalise(null);
@@ -583,6 +584,7 @@ async function watch() {
     if (DRY) { log('DRY: would send', what); return true; }
     if (!open || !targetJid()) { log('cannot send', what, '(not connected or no target)'); return false; }
     const sent = await sock.sendMessage(targetJid(), content);
+    if (sent?.key?.id) ownSent.add(sent.key.id);
     log('sent', what);
     if (CONFIG.tellClaudeNews) {
       tellPhone('WhatsApp watcher', `Sent ${what} to ${CONFIG.sendTo === 'me' ? 'your own chat' : 'the group'}.`).catch(() => {});
@@ -633,7 +635,10 @@ async function watch() {
   };
 
   const onMessages = async (_sock, { messages, type }) => {
-    if (type !== 'notify' || !state.groupId) return;
+    // 'notify' = arrived live; 'append' = arrived while this device was disconnected (the minute
+    // between two runs, or a longer break). Both are read; the age limit and the seen list
+    // keep old or repeated ones out.
+    if ((type !== 'notify' && type !== 'append') || !state.groupId) return;
     let changed = false;
     for (const msg of messages) {
       // a vote on one of our own polls (in the group or in a test group)
@@ -646,6 +651,11 @@ async function watch() {
           else if (r) { votesRead++; learn(msg); if (r.changed) dataChanged(); }
         } catch (e) { votesFailed++; }
         continue;
+      }
+      if (msg.key?.id && ownSent.has(msg.key.id)) continue;           // what the watcher itself sent
+      if (msg.key?.fromMe && msg.message) {                           // ...also when an earlier run sent it
+        const own = textOf(msg);
+        if (own === CONFIG.reminderText || /^ציוד \d/.test(own)) continue;
       }
       if (msg.message && trackedChats().has(msg.key?.remoteJid)) learn(msg);
       if (msg.key?.remoteJid !== state.groupId || !msg.key?.id) continue;
@@ -763,6 +773,7 @@ async function watch() {
             const date = `${z.y}-${pad(z.m)}-${pad(z.d)}`;
             const name = CONFIG.pollTitle({ date });
             const sent = await sock.sendMessage(chat, { poll: { name, values: CONFIG.pollOptions, selectableCount: 1 } });
+            if (sent?.key?.id) ownSent.add(sent.key.id);
             rememberPoll(sent, chat, date, name, true);
             log('test: the poll was sent to the test group');
             tellPhone('WhatsApp watcher', 'Test: the poll was sent to the test group. Votes on it are counted in the sheet.').catch(() => {});
