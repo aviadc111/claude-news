@@ -1149,6 +1149,26 @@
   .addpop .suggest { background: var(--surface-2); max-height: 250px; overflow-y: auto; }
   .addpop .adderror { justify-self: start; }
   #addPopList { justify-self: start; background: none; color: var(--accent); padding: 4px 0; font-size: 15px; }
+  /* ---- v11.5: dots on new messages, and a swipe to the left that deletes a message -----------------
+     New = arrived since its category was last looked at and left: a dot in the kind's colour and a bold
+     title; the others are calmer. A swipe to the left slides the message off over a red strip with a bin;
+     "Undo" at the bottom brings it back for a few seconds. */
+  .msg { touch-action: pan-y; }
+  .msg .title { font-weight: 500; color: color-mix(in srgb, var(--fg) 74%, var(--muted)); }
+  .msg.new .title { font-weight: 700; color: var(--fg); }
+  .msg.new .title::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--kc, var(--accent)); vertical-align: 1px; }
+  .feed { position: relative; }
+  .msg.swiping { z-index: 1; }
+  .msg.swiping, .msg.swiping:active { background: var(--surface); }
+  .swbin { position: absolute; left: 0; right: 0; list-style: none; display: flex; align-items: center; justify-content: flex-end; padding-right: 22px; overflow: hidden;
+           background: var(--danger); color: #fff; border-radius: 14px; }
+  .swbin svg { width: 22px; height: 22px; transition: transform .15s ease; }
+  .swbin.go svg { transform: scale(1.35); }
+  .undobar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 31; display: flex; align-items: center; gap: 12px;
+             padding: 9px 9px 9px 18px; border-radius: 999px; background: var(--surface-2); color: var(--fg); font-size: 15px; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+  .undobar[hidden] { display: none; }
+  .undobar button { background: none; color: var(--accent); padding: 5px 11px; font-weight: 700; }
+  @media (prefers-reduced-motion: no-preference) { .undobar { animation: undoIn .22s ease-out; } @keyframes undoIn { from { transform: translate(-50%, 16px); opacity: 0; } } }
 </style>
 </head>
 <body>
@@ -1310,6 +1330,7 @@
   <div id="empty" class="empty" hidden></div>
 </main>
 
+<div id="undoBar" class="undobar" role="status" hidden><span>Message deleted</span><button type="button" id="undoBtn">Undo</button></div>
 <nav id="tabs" class="tabs" aria-label="Projects"><div id="tabBtns"></div></nav>
 
 <section id="board" class="screen" hidden aria-label="Stocks board">
@@ -1577,7 +1598,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.4";
+  const APP_VERSION = "11.5";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1737,9 +1758,31 @@
       (await reg.getNotifications()).forEach((n) => { if (n.data && (n.data.ephemeral || isSystemMsg(n.data))) n.close(); });
     } catch {}
   }
+  // v11.5: a message that was swiped away. It is remembered (a number made from its words, and its time;
+  // not the words themselves) until it would have deleted itself anyway, because the last hours of the
+  // feed are fetched again and would bring it back.
+  const msgHash = (m) => { let h = 5381; const t = `${m.title}|${m.body}`; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return h; };
+  const sameMsg = (a, b) => a.title === b.title && a.body === b.body && Math.abs(a.time - b.time) < 360000;      // the same message arrives twice: as a notification and from the feed
+  let gone = [];
+  try { gone = (JSON.parse(ls.get("cn.gone", "[]")) || []).filter((g) => g && Date.now() - g.t < KEEP_MS + 3600000); } catch { gone = []; }
+  const isGone = (m) => gone.some((g) => Math.abs(g.t - m.time) < 360000 && g.h === msgHash(m));
+  // v11.5: new messages. A message is new when it arrived after its category was last looked at and left
+  // (dotMark, per category). The very first time nothing that is already here counts as new.
+  let dotMark = null;
+  try { dotMark = JSON.parse(ls.get("cn.dotMark", "null")); } catch { dotMark = null; }
+  if (!dotMark || typeof dotMark !== "object") { dotMark = { "*": Date.now() }; ls.set("cn.dotMark", JSON.stringify(dotMark)); }
+  const dotSince = (p) => (dotMark[p] !== undefined ? dotMark[p] : dotMark["*"] || 0);
+  const isNewMsg = (m) => m.time > dotSince(m.project);
+  function dotsSeen(p) {                                     // the category was looked at and is being left
+    if (!p) return;
+    let newest = 0;
+    for (const m of messages.values()) if (m.project === p && m.time > newest) newest = m.time;
+    if (newest > dotSince(p)) { dotMark[p] = newest; ls.set("cn.dotMark", JSON.stringify(dotMark)); }
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) dotsSeen(current); else render(); });      // leaving the app is leaving the category too
   function addMessages(list) {
     let changed = false;
-    list.forEach((m) => { if (expired(m) || isSystemMsg(m)) return; messages.set(m.id, m); if (!tabs.includes(m.project)) { tabs.push(m.project); changed = true; } });
+    list.forEach((m) => { if (expired(m) || isSystemMsg(m) || isGone(m)) return; messages.set(m.id, m); if (!tabs.includes(m.project)) { tabs.push(m.project); changed = true; } });
     if (changed) ls.set("cn.tabs", JSON.stringify(tabs));
   }
   function purgeExpired() {
@@ -2196,7 +2239,7 @@
       if (day !== lastDay) { html += `<li class="day">${day}</li>`; lastDay = day; }
       const kind = msgKind(m), slide = !quiet && !feedShown.has(m.id);      // only a message that arrives while the list is open slides in
       feedShown.add(m.id);
-      html += `<li class="msg${slide ? " in" : ""}" style="--kc:${kind[1]}${slide ? ";--i:" + Math.min(fresh++, 7) : ""}" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(m.title)}">
+      html += `<li class="msg${slide ? " in" : ""}${isNewMsg(m) ? " new" : ""}" style="--kc:${kind[1]}${slide ? ";--i:" + Math.min(fresh++, 7) : ""}" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(m.title)}">
         <span class="kico" aria-hidden="true">${MSG_ICONS[kind[0]]}</span>
         <div class="mtxt">
         <div class="meta"><span>${esc(label(m.project))}</span><span data-ago="${m.time}">${fmtAgo(m.time)}</span></div>
@@ -2225,6 +2268,7 @@
   }
   function selectTab(p) {
     const from = tabs.indexOf(current), to = tabs.indexOf(p), moved = p !== current;
+    if (moved) dotsSeen(current);                            // v11.5: the category you leave has been seen
     current = p; ls.set("cn.tab", p); render(); window.scrollTo({ top: 0 });
     if (moved) tabMoved(to >= from ? "slide-r" : "slide-l");
   }
@@ -2350,6 +2394,7 @@
   // A tapped notification opens the app on the category its message belongs to.
   function goToTab(p, fromMessage) {
     if (!p) return;
+    if (p !== current) dotsSeen(current);
     if (!tabs.includes(p)) {
       if (!fromMessage) return;                              // a link can't invent a category
       tabs.push(p); ls.set("cn.tabs", JSON.stringify(tabs));
@@ -6744,6 +6789,84 @@
     try { if (registration) await registration.update(); } catch {}
     setTimeout(() => { if (!reloading) location.reload(); }, 1200);
   };
+
+  // v11.5: swipe a message to the left. It follows the finger over a red strip with a bin; let go far
+  // enough (or flick it) and it slides off and is deleted, with "Undo" at the bottom for five seconds.
+  // Up and down stays the page's own scrolling (touch-action: pan-y on the rows).
+  const SWIPE_AT = 110;
+  const feedEl = $("feed"), binEl = document.createElement("li");
+  binEl.className = "swbin"; binEl.setAttribute("aria-hidden", "true"); binEl.innerHTML = TRASH_ICON;
+  let swipe = null, swipedAt = 0, undoTimer = 0;
+  feedEl.addEventListener("pointerdown", (e) => {
+    const row = e.target.closest && e.target.closest(".msg");
+    if (!row || e.target.closest("a") || (e.pointerType === "mouse" && e.button !== 0)) return;
+    swipe = { row, id: row.dataset.id, pid: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false, t: e.timeStamp, lastX: e.clientX, v: 0 };
+  });
+  feedEl.addEventListener("pointermove", (e) => {
+    const w = swipe;
+    if (!w || e.pointerId !== w.pid) return;
+    const dx = e.clientX - w.x, dy = e.clientY - w.y;
+    if (!w.on) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (!(dx < 0 && -dx > Math.abs(dy) * 1.4) || !w.row.isConnected) { swipe = null; return; }
+      w.on = true;
+      try { w.row.setPointerCapture(w.pid); } catch {}
+      binEl.classList.remove("go"); binEl.style.transition = "";
+      binEl.style.top = w.row.offsetTop + "px"; binEl.style.height = w.row.offsetHeight + "px";
+      feedEl.appendChild(binEl);
+      w.row.style.transition = ""; w.row.classList.add("swiping");
+    }
+    if (e.timeStamp > w.t) { w.v = w.v * 0.4 + ((e.clientX - w.lastX) / (e.timeStamp - w.t)) * 0.6; w.lastX = e.clientX; w.t = e.timeStamp; }
+    w.dx = Math.min(0, dx);
+    w.row.style.transform = `translate3d(${w.dx}px, 0, 0)`;
+    binEl.classList.toggle("go", -w.dx > SWIPE_AT);
+  });
+  const swipeEnd = (e, cancelled) => {
+    const w = swipe;
+    if (!w || (e && e.pointerId !== w.pid)) return;
+    swipe = null;
+    if (!w.on) return;
+    swipedAt = Date.now();
+    const row = w.row, away = !cancelled && row.isConnected && (-w.dx > SWIPE_AT || (-w.dx > 40 && w.v < -0.6));
+    row.style.transition = calmMotion ? "" : "transform .2s ease-out";
+    if (!away) {
+      row.style.transform = "";
+      setTimeout(() => { row.style.transition = ""; row.classList.remove("swiping"); binEl.remove(); }, 220);
+      return;
+    }
+    row.style.transform = "translate3d(-110%, 0, 0)";
+    haptic();
+    setTimeout(() => {                                       // the gap it leaves closes, then the message is deleted
+      const h = row.offsetHeight;
+      row.style.overflow = "hidden"; row.style.height = h + "px"; void row.offsetHeight;
+      row.style.transition = binEl.style.transition = calmMotion ? "" : "height .18s ease, padding .18s ease";
+      row.style.height = "0"; row.style.paddingTop = row.style.paddingBottom = "0"; binEl.style.height = "0";
+      setTimeout(() => { binEl.remove(); swipeDelete(w.id); }, calmMotion ? 0 : 190);
+    }, calmMotion ? 0 : 200);
+  };
+  feedEl.addEventListener("pointerup", (e) => swipeEnd(e, false));
+  feedEl.addEventListener("pointercancel", (e) => swipeEnd(e, true));
+  feedEl.addEventListener("click", (e) => { if (Date.now() - swipedAt < 450) { e.stopPropagation(); e.preventDefault(); } }, true);     // the press that ends a swipe does not open the message
+  function swipeDelete(id) {
+    const m = messages.get(id);
+    if (!m) { render(); return; }
+    const copies = [...messages.values()].filter((x) => sameMsg(x, m)), ids = copies.map((x) => x.id);
+    ids.forEach((x) => messages.delete(x));
+    dbDelete(ids);
+    gone.push({ h: msgHash(m), t: m.time }); gone = gone.slice(-300); ls.set("cn.gone", JSON.stringify(gone));
+    try { if (registration && registration.getNotifications) registration.getNotifications().then((list) => list.forEach((n) => { if (ids.includes(n.tag)) n.close(); })).catch(() => {}); } catch {}
+    if (openMsgId && ids.includes(openMsgId)) closeMsg();
+    render();
+    const bar = $("undoBar");                                 // "Undo", for five seconds
+    clearTimeout(undoTimer);
+    bar.hidden = true; void bar.offsetWidth; bar.hidden = false;
+    $("undoBtn").onclick = () => {
+      clearTimeout(undoTimer); bar.hidden = true;
+      gone = gone.filter((g) => !(g.h === msgHash(m) && Math.abs(g.t - m.time) < 360000)); ls.set("cn.gone", JSON.stringify(gone));
+      addMessages(copies); dbPut(copies); render();
+    };
+    undoTimer = setTimeout(() => { bar.hidden = true; }, 5000);
+  }
 
   // v11.3: a small tick under the finger where something is switched (where the phone allows it)
   document.addEventListener("click", (e) => {
