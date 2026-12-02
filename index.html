@@ -1162,6 +1162,7 @@
   .msg.swiping, .msg.swiping:active { background: var(--surface); }
   .swbin { position: absolute; left: 0; right: 0; list-style: none; display: flex; align-items: center; justify-content: flex-end; padding-right: 22px; overflow: hidden;
            background: var(--danger); color: #fff; border-radius: 14px; }
+  .swbin { border-radius: 12px; }                                      /* v11.6: a little inside the row on every side */
   .swbin svg { width: 22px; height: 22px; transition: transform .15s ease; }
   .swbin.go svg { transform: scale(1.35); }
   .undobar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 31; display: flex; align-items: center; gap: 12px;
@@ -1598,7 +1599,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.5";
+  const APP_VERSION = "11.6";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -6790,10 +6791,10 @@
     setTimeout(() => { if (!reloading) location.reload(); }, 1200);
   };
 
-  // v11.5: swipe a message to the left. It follows the finger over a red strip with a bin; let go far
-  // enough (or flick it) and it slides off and is deleted, with "Undo" at the bottom for five seconds.
+  // v11.5: swipe a message to the left. It follows the finger over a red strip with a bin; let go after
+  // three fifths of its width (v11.6) and it slides off and is deleted, with "Undo" at the bottom for five seconds.
   // Up and down stays the page's own scrolling (touch-action: pan-y on the rows).
-  const SWIPE_AT = 110;
+  const SWIPE_PART = 0.6;                                    // how far it has to go: three fifths of the message's width ("i need to swipe more (about 3/5 of the message)")
   const feedEl = $("feed"), binEl = document.createElement("li");
   binEl.className = "swbin"; binEl.setAttribute("aria-hidden", "true"); binEl.innerHTML = TRASH_ICON;
   let swipe = null, swipedAt = 0, undoTimer = 0;
@@ -6812,14 +6813,16 @@
       w.on = true;
       try { w.row.setPointerCapture(w.pid); } catch {}
       binEl.classList.remove("go"); binEl.style.transition = "";
-      binEl.style.top = w.row.offsetTop + "px"; binEl.style.height = w.row.offsetHeight + "px";
+      const box = w.row.getBoundingClientRect(), list = feedEl.getBoundingClientRect();      // exact places (offsetTop is a whole number: the strip stood a hair above the row)
+      binEl.style.top = (box.top - list.top + 2).toFixed(2) + "px"; binEl.style.height = Math.max(0, box.height - 4).toFixed(2) + "px";
+      w.at = box.width * SWIPE_PART;
       feedEl.appendChild(binEl);
       w.row.style.transition = ""; w.row.classList.add("swiping");
     }
     if (e.timeStamp > w.t) { w.v = w.v * 0.4 + ((e.clientX - w.lastX) / (e.timeStamp - w.t)) * 0.6; w.lastX = e.clientX; w.t = e.timeStamp; }
     w.dx = Math.min(0, dx);
     w.row.style.transform = `translate3d(${w.dx}px, 0, 0)`;
-    binEl.classList.toggle("go", -w.dx > SWIPE_AT);
+    binEl.classList.toggle("go", -w.dx > w.at);
   });
   const swipeEnd = (e, cancelled) => {
     const w = swipe;
@@ -6827,7 +6830,7 @@
     swipe = null;
     if (!w.on) return;
     swipedAt = Date.now();
-    const row = w.row, away = !cancelled && row.isConnected && (-w.dx > SWIPE_AT || (-w.dx > 40 && w.v < -0.6));
+    const row = w.row, away = !cancelled && row.isConnected && -w.dx > w.at;      // far enough only: a quick flick does not delete
     row.style.transition = calmMotion ? "" : "transform .2s ease-out";
     if (!away) {
       row.style.transform = "";
