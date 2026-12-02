@@ -1066,6 +1066,8 @@
   .bub.add .ring { background: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--surface-2); }
   .bub.add .ring svg { width: 22px; height: 22px; color: var(--accent); }
   .bub.add .pc { color: var(--muted); }
+  .bub.wait { --rc: var(--surface-2); }                               /* added a moment ago, no prices yet: a grey ring and "soon" */
+  .bub.wait .ring b, .bub.wait .pc { color: var(--muted); }
   /* ---- v11.3: movement (asked for on 2 Dec 2026: "build the animations now") ---------------------
      1. A category picked in the bottom bar slides in from the side its icon is on, and its icon bounces.
      2. Things answer the finger: a row darkens, a button shrinks a little.
@@ -1599,7 +1601,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.6";
+  const APP_VERSION = "11.7";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2295,9 +2297,10 @@
   // The user's name for it (2 Dec 2026): what you press grows out of itself into the screen.
   // popFrom: the screen that is about to open grows out of the middle of `el` (instead of sliding in
   // from the right). Call it right before the screen is opened.
-  const POP_MS = 600;                                        // "Slow", the user's pick: you see it grow
+  const POP_MS = 450;                                        // the user picked "Slow" (600), then "a little faster" (2 Dec 2026)
   function popFrom(el, screenId) {
     const scr = $(screenId);
+    if (el && scr) haptic();
     if (calmMotion || !el || !scr) return;
     const r = el.getBoundingClientRect();
     scr.style.setProperty("--px", Math.round(r.left + r.width / 2) + "px");
@@ -2306,21 +2309,35 @@
     scr.classList.add("popin");                              // taken off again when the screen closes (closeScreen): taking it off earlier would start the slide from the right
   }
   // popOpen / popBack: a card that is already in its place grows out of `from`, or shrinks back into it.
-  const popShape = (card, from) => {
-    const r = from.getBoundingClientRect(), f = card.getBoundingClientRect();
-    return r.width && f.width ? `translate(${(r.left - f.left).toFixed(1)}px, ${(r.top - f.top).toFixed(1)}px) scale(${(r.width / f.width).toFixed(4)}, ${(r.height / f.height).toFixed(4)})` : "";
+  // The frames of a pop: the card as small as `from` and in its place, and the card as it is.
+  // - The card's own opening animation is switched off first (it comes back when the card is hidden):
+  //   it would be measured in the middle of its movement, and would fight this one.
+  // - A card that is put in the middle of the screen with a transform keeps that transform all the
+  //   way: only "translate" and "scale" are moved. (v11.4 moved "transform" itself, so such a card
+  //   stood too low while it grew and jumped up at the end: the Delete question in the notes.)
+  const popFrames = (card, from) => {
+    card.style.animation = "none";
+    const r = from.getBoundingClientRect(), f = card.getBoundingClientRect(), cs = getComputedStyle(card);
+    if (!r.width || !f.width) return null;
+    let bx = 0, by = 0;
+    try { if (cs.transform && cs.transform !== "none") { const m = new DOMMatrixReadOnly(cs.transform); bx = m.m41; by = m.m42; } } catch {}
+    const sx = r.width / f.width, sy = r.height / f.height;
+    const dx = (r.left - f.left + bx * (1 - sx)).toFixed(1), dy = (r.top - f.top + by * (1 - sy)).toFixed(1), size = `${sx.toFixed(4)} ${sy.toFixed(4)}`;
+    if (!cs.translate || cs.translate === "none")
+      return [{ transformOrigin: "0 0", translate: `${dx}px ${dy}px`, scale: size }, { transformOrigin: "0 0", translate: "0px 0px", scale: "1 1" }];
+    return [{ transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${size.replace(" ", ", ")})` }, { transformOrigin: "0 0", transform: "none" }];     // the message card: it is centred with "translate"
   };
   function popOpen(card, from) {
+    if (from) haptic();
     if (calmMotion || !card.animate) return;
-    const small = from ? popShape(card, from) : "";
-    card.animate(small ? [{ transformOrigin: "0 0", transform: small, opacity: 0.3 }, { transformOrigin: "0 0", transform: "none", opacity: 1 }]
-                       : [{ transform: "scale(.9)", opacity: 0 }, { transform: "none", opacity: 1 }],
-                 { duration: small ? POP_MS : 220, easing: "cubic-bezier(.2, .9, .25, 1)" });
+    const fr = from ? popFrames(card, from) : null;
+    card.animate(fr ? [Object.assign({ opacity: 0.3 }, fr[0]), Object.assign({ opacity: 1 }, fr[1])] : [{ scale: ".9", opacity: 0 }, { scale: "1", opacity: 1 }],
+                 { duration: fr ? POP_MS : 220, easing: "cubic-bezier(.2, .9, .25, 1)" });
   }
   function popBack(card, from, then) {
-    const small = !calmMotion && card.animate && from ? popShape(card, from) : "";
-    if (!small) { then(); return; }
-    const a = card.animate([{ transformOrigin: "0 0", transform: "none", opacity: 1 }, { transformOrigin: "0 0", transform: small, opacity: 0 }],
+    const fr = !calmMotion && card.animate && from ? popFrames(card, from) : null;
+    if (!fr) { then(); return; }
+    const a = card.animate([Object.assign({ opacity: 1 }, fr[1]), Object.assign({ opacity: 0 }, fr[0])],
                            { duration: Math.round(POP_MS * 0.62), easing: "cubic-bezier(.5, 0, .8, .4)", fill: "forwards" });
     a.onfinish = () => { then(); a.cancel(); };
   }
@@ -2336,7 +2353,11 @@
   new MutationObserver((list) => {
     for (const m of list) {
       const el = m.target;
-      if (el.hidden || el.id === "msgSheet") continue;       // a message has its own row to grow out of (openMsg)
+      if (el.hidden) {                                       // closed: its own opening animation is back for the next time
+        if (el.classList.contains("sheet")) el.style.animation = ""; else if (el.id === "pop") $("popMenu").style.animation = "";
+        continue;
+      }
+      if (el.id === "msgSheet") continue;                    // a message has its own row to grow out of (openMsg)
       const from = pressedJust();
       if (el.classList.contains("sheet")) { el._popFrom = from; if (from) popOpen(el, from); }
       else if (el.id === "pop" && from && $("popMenu").classList.contains("center")) popOpen($("popMenu"), from);
@@ -2872,9 +2893,16 @@
       return l;
     } catch { return null; }
   })();
-  function haptic() {
-    try { if (navigator.vibrate) navigator.vibrate(12); } catch {}
-    try { if (hapticSwitch) hapticSwitch.click(); } catch {}
+  // haptic(): one tick. haptic(2): two quick ticks, for the big things (a message deleted, something finished).
+  // The user feels the tick on their iPhone ("Yes, I feel it", 2 Dec 2026). v11.7 ticks: a category, a switch,
+  // something that pops open, the point where a swiped message will be deleted, the point where a pull will
+  // refresh; double: a message deleted, the Check finished, a line traded.
+  function haptic(n) {
+    const times = typeof n === "number" && n > 1 ? Math.min(4, Math.round(n)) : 1;
+    const tick = () => { try { if (hapticSwitch) hapticSwitch.click(); } catch {} };
+    try { if (navigator.vibrate) navigator.vibrate(times > 1 ? Array.from({ length: times * 2 - 1 }, (_, i) => (i % 2 ? 70 : 14)) : 12); } catch {}
+    tick();
+    for (let i = 1; i < times; i++) setTimeout(tick, i * 95);
   }
   // Press and hold a stock: it lifts out of the list, and two choices appear under it.
   let rowTicker = null, rowName = "";
@@ -3674,6 +3702,7 @@
     ptr.style.opacity = String(Math.min(1, dist / 30));
     ptr.querySelector(".arc").style.strokeDashoffset = String(53.4 * (1 - 0.9 * part));
     ptr.querySelector(".pface").style.transform = `translateY(${((1 - part) * 17).toFixed(1)}px)`;      // he rises as you pull
+    if (part >= 1 && !ptr.classList.contains("ready")) haptic();      // far enough: letting go now refreshes
     ptr.classList.toggle("ready", part >= 1);
   }
   function ptrHide() {
@@ -4260,7 +4289,7 @@
       const haveList = tickerDB && tickerDB.length > 0;
       if (haveList ? !tickerMap.has(t) : !TICKER_RE.test(t)) { showError("No Stock Ticker as: " + t.slice(0, 20)); return; }
       hideError();
-      if (addTicker(t, stocks, tickerMap.get(t))) { input.value = ""; input.blur(); suggest(); if (inputId === "addTicker") addPopClose(false); }      // added from the Add story's card: the card goes
+      if (addTicker(t, stocks, tickerMap.get(t))) { input.value = ""; input.blur(); suggest(); if (inputId === "addTicker" && !$("addPop").hidden) { addPopClose(false); renderBubbles(); toast(t + " added. Its story shows prices in about a minute."); } }      // added from the Add story's card: the card goes
     }
     input.addEventListener("input", () => { hideError(); suggest(); loadTickers().then(suggest); });
     input.addEventListener("focus", () => { loadTickers().then(suggest); });
@@ -4783,7 +4812,7 @@
     const d = await igWait(id, ["done", "failed", "login-missing"], Math.max(1, (until - Date.now()) / 1000), 5000);
     if (igChecking !== id) return;
     igChecking = null; ls.set(IG_KEY, ""); igBusyShow();
-    if (d && d.state === "done") { toast("Your list is here"); try { await fetchRecent(); render(); } catch {} }
+    if (d && d.state === "done") { haptic(2); toast("Your list is here"); try { await fetchRecent(); render(); } catch {} }
     else if (d) toast(d.title || "The check did not finish");
   }
   async function igCheck() {
@@ -5026,10 +5055,12 @@
       const rank = (s) => (demo && demo.pos[s.ticker] && demo.pos[s.ticker].shares > 0) ? 0 : pinned.includes(s.ticker) ? 1 : 2;
       const list = listTickers(stocks).map(listStock).filter(Boolean)
         .sort((x, y) => rank(x) - rank(y) || (rank(x) === 1 ? pinned.indexOf(x.ticker) - pinned.indexOf(y.ticker) : price(y) - price(x)));
-      const key = list.map((s) => s.ticker).join(",");
+      const waiting = listTickers(stocks).filter((t) => !listStock(t));      // added a moment ago: no prices yet (v11.7)
+      const key = list.map((s) => s.ticker).join(",") + "|" + waiting.join(",");
       if (key !== bubblesKey) {                              // other stocks or another order: the row is built again
         bubblesKey = key;
         row.innerHTML = list.map((s) => { const t = String(s.ticker); return `<button type="button" class="bub" data-t="${esc(t)}"><span class="ring${logoOk.has(t) ? " pic" : ""}"><b class="${t.length > 4 ? "s" : t.length > 3 ? "m" : ""}">${esc(t)}</b><img alt="" decoding="async" referrerpolicy="no-referrer" src="${esc(LOGO_URL(t))}"></span><span class="pc"></span></button>`; }).join("")
+          + waiting.map((t) => `<button type="button" class="bub wait" data-wait="${esc(t)}" aria-label="${esc(t)}: added, its prices arrive in about a minute"><span class="ring"><b class="${t.length > 4 ? "s" : t.length > 3 ? "m" : ""}">${esc(t)}</b></span><span class="pc">soon</span></button>`).join("")
           + `<button type="button" class="bub add" data-add="1" aria-label="Add a stock. Opens your list, with the alerts"><span class="ring">${PLUS_ICON}</span><span class="pc">Add</span></button>`;
         row.querySelectorAll("img").forEach((img) => {
           const t = img.closest(".bub").dataset.t;
@@ -5057,6 +5088,7 @@
     if (!b) return;
     const ring = b.querySelector(".ring");
     if (b.dataset.add) { addPopOpen(ring); return; }
+    if (b.dataset.wait) { popFrom(ring, "board"); openBoard(); return; }      // not ready yet: the list shows where it stands
     const s = listStock(b.dataset.t);
     if (s && stocks) { popFrom(ring, "detail"); openDetail(s, stocks.rules); }      // v11.4: the page grows out of the bubble
   });
@@ -5822,7 +5854,7 @@
     demo.lines = demo.lines.filter((L) => !done.has(L.id));
     if (demo.trades.length > 500) demo.trades = demo.trades.slice(-500);
     saveDemo();
-    if (said.length) toast("Your line " + said.join(", and ") + ".");
+    if (said.length) { haptic(2); toast("Your line " + said.join(", and ") + "."); }
     return done.size > 0;
   }
   const lineWords = (L, name) => `${L.side === "buy" ? "Buy " + money(L.amount) + " of " + name : "Sell all your " + name} when it ${L.dir === "above" ? "rises" : "drops"} to ${money(L.price)}`;
@@ -6792,8 +6824,10 @@
   };
 
   // v11.5: swipe a message to the left. It follows the finger over a red strip with a bin; let go after
-  // three fifths of its width (v11.6) and it slides off and is deleted, with "Undo" at the bottom for five seconds.
+  // three fifths of its width (v11.6), or throw it hard enough (v11.7), and it slides off and is deleted,
+  // with "Undo" at the bottom for five seconds.
   // Up and down stays the page's own scrolling (touch-action: pan-y on the rows).
+  const SWIPE_FLING = 0.3, SWIPE_CARRY = 190;                // momentum ("it should swipe with moment"): a swipe faster than 0.3 px per ms is carried on by its speed x 190 ms; strong enough is when that takes it past the three fifths
   const SWIPE_PART = 0.6;                                    // how far it has to go: three fifths of the message's width ("i need to swipe more (about 3/5 of the message)")
   const feedEl = $("feed"), binEl = document.createElement("li");
   binEl.className = "swbin"; binEl.setAttribute("aria-hidden", "true"); binEl.innerHTML = TRASH_ICON;
@@ -6822,7 +6856,8 @@
     if (e.timeStamp > w.t) { w.v = w.v * 0.4 + ((e.clientX - w.lastX) / (e.timeStamp - w.t)) * 0.6; w.lastX = e.clientX; w.t = e.timeStamp; }
     w.dx = Math.min(0, dx);
     w.row.style.transform = `translate3d(${w.dx}px, 0, 0)`;
-    binEl.classList.toggle("go", -w.dx > w.at);
+    const go = -w.dx > w.at;
+    if (go !== !!w.go) { w.go = go; binEl.classList.toggle("go", go); if (go) haptic(); }      // a tick at the point where letting go deletes
   });
   const swipeEnd = (e, cancelled) => {
     const w = swipe;
@@ -6830,22 +6865,37 @@
     swipe = null;
     if (!w.on) return;
     swipedAt = Date.now();
-    const row = w.row, away = !cancelled && row.isConnected && -w.dx > w.at;      // far enough only: a quick flick does not delete
-    row.style.transition = calmMotion ? "" : "transform .2s ease-out";
-    if (!away) {
-      row.style.transform = "";
-      setTimeout(() => { row.style.transition = ""; row.classList.remove("swiping"); binEl.remove(); }, 220);
+    // v11.7: momentum. A strong swipe goes on by its own speed: past the three fifths it flies off and is
+    // deleted; not that far, it drifts on a little and comes back. A finger that stopped before letting go has no speed.
+    const row = w.row, speed = e && e.timeStamp - w.t < 90 ? Math.max(0, -w.v) : 0;
+    const carry = speed > SWIPE_FLING ? speed * SWIPE_CARRY : 0, reach = -w.dx + carry;
+    const away = !cancelled && row.isConnected && reach > w.at;
+    const back = () => { row.style.transition = ""; row.classList.remove("swiping"); binEl.remove(); };
+    if (!away && carry > 12 && !cancelled && !calmMotion && row.isConnected) {
+      row.style.transition = "transform .22s cubic-bezier(.2, .7, .3, 1)";
+      row.style.transform = `translate3d(${-Math.min(reach, w.at * 0.97).toFixed(1)}px, 0, 0)`;
+      setTimeout(() => { row.style.transition = "transform .3s ease-out"; row.style.transform = ""; setTimeout(back, 320); }, 230);
       return;
     }
+    if (!away) {
+      row.style.transition = calmMotion ? "" : "transform .2s ease-out";
+      row.style.transform = "";
+      setTimeout(back, 220);
+      return;
+    }
+    const left = row.offsetWidth * 1.1 + w.dx;               // how far it still has to go
+    const ms = calmMotion ? 0 : speed > SWIPE_FLING ? Math.round(Math.min(380, Math.max(140, left / speed))) : 200;      // it leaves at the speed it was thrown with
+    row.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2, .6, .35, 1)` : "";
     row.style.transform = "translate3d(-110%, 0, 0)";
-    haptic();
+    binEl.classList.add("go");
+    haptic(2);
     setTimeout(() => {                                       // the gap it leaves closes, then the message is deleted
       const h = row.offsetHeight;
       row.style.overflow = "hidden"; row.style.height = h + "px"; void row.offsetHeight;
       row.style.transition = binEl.style.transition = calmMotion ? "" : "height .18s ease, padding .18s ease";
       row.style.height = "0"; row.style.paddingTop = row.style.paddingBottom = "0"; binEl.style.height = "0";
       setTimeout(() => { binEl.remove(); swipeDelete(w.id); }, calmMotion ? 0 : 190);
-    }, calmMotion ? 0 : 200);
+    }, ms);
   };
   feedEl.addEventListener("pointerup", (e) => swipeEnd(e, false));
   feedEl.addEventListener("pointercancel", (e) => swipeEnd(e, true));
@@ -6873,7 +6923,7 @@
 
   // v11.3: a small tick under the finger where something is switched (where the phone allows it)
   document.addEventListener("click", (e) => {
-    if (e.target && e.target.closest && e.target.closest(".bub, .periods button, .kinds button, .seg button, .acctabs button, .pick, .ibtn")) haptic();
+    if (e.target && e.target.closest && e.target.closest(".periods button, .kinds button, .seg button, .acctabs button, .pick, .ibtn")) haptic();      // (a story ticks when its page pops open)
   }, true);
 
   // v11.3: live numbers. A price or a day's change that becomes another number rolls to it and flashes
