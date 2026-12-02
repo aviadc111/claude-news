@@ -1002,6 +1002,55 @@
   .askbox .chip { background: var(--surface-2); color: var(--fg); font-weight: 600; }
   .sheet h2 { font-size: 20px; font-weight: 700; }
   .status { font-weight: 600; }
+  /* ---- v11.1: grouped blocks (2 Dec 2026) --------------------------------------------------------
+     "i dont really like this look of the app because its not that organized". Picked from a drawing:
+     the rows of a list sit together in one soft rounded block with hair lines between them, like the
+     iPhone's Settings: the messages of one day, the stocks, the numbers on a stock's page, the demo's
+     lists. Still no glow and no box around every single thing. */
+  .feed { margin: 0; }
+  .feed .day { padding-left: 4px; padding-right: 4px; }
+  .msg { background: var(--surface); padding: 11px 14px; }
+  .msg::after { left: 52px; }
+  .msg:active { background: var(--surface-2); }
+  .day + .msg, .msg:first-child { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+  .msg:has(+ .day), .msg:last-child { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
+  .msg:has(+ .day)::after, .msg:last-child::after { display: none; }
+  .tstrip { border-bottom: 0; padding-bottom: 4px; }
+  #boardList { background: var(--surface); border-radius: 14px; padding: 0 14px; }
+  #boardList:empty { display: none; }
+  .srow:last-child { border-bottom: 0; }
+  .stats { background: var(--surface); border-radius: 14px; padding: 0 14px; border-top: 0; margin-bottom: 10px; }
+  .stat:last-child { border-bottom: 0; }
+  .reason { background: var(--surface); border-radius: 14px; padding: 10px 14px; margin-bottom: 10px; }
+  .chartwrap { background: var(--surface); border-radius: 14px; padding: 10px 8px 6px; }
+  .holdcard { background: var(--surface); border-radius: 14px; padding: 12px 14px; margin-top: 10px; border-top: 0; }
+  .igsum { background: var(--surface); border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; border-bottom: 0; }
+  .igsum:empty { display: none; }
+  .howto { background: var(--surface); border-radius: 14px; padding: 12px 14px; border: 0; }
+  .ighead { margin: 16px 4px 6px; }
+  .drow, .mine .drow, .mine .drow.pin, .igrow { background: var(--surface); padding: 12px 14px; }
+  :not(.drow) + .drow, .drow:first-child, :not(.igrow) + .igrow, .igrow:first-child { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+  .drow:has(+ :not(.drow)), .drow:last-child, .igrow:has(+ :not(.igrow)), .igrow:last-child { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; border-bottom: 0; }
+  .periods { background: var(--surface); }
+  /* "the top of the top bar is a little blurry" (the very top edge, under the clock): its content sits lower again */
+  header { padding-block: 16px 8px; }
+
+  /* v11.1: the Check button's pop-up: its steps one under the other, like lines in a terminal */
+  .popmenu .igterm { padding: 16px 16px 15px; border-radius: 16px; background: var(--surface); display: grid; gap: 5px;
+                     font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .igterm .ln { display: flex; gap: 9px; align-items: baseline; }
+  .igterm .ln::before { content: ">"; flex: 0 0 auto; width: 10px; color: var(--muted); }
+  .igterm .ln.ok { color: var(--ok); }
+  .igterm .ln.ok::before { content: "\2713"; color: var(--ok); }
+  .igterm .ln.bad { color: var(--danger); }
+  .igterm .ln.bad::before { content: "\2717"; color: var(--danger); }
+  .igterm .ln.run::after { content: ""; flex: 0 0 auto; align-self: center; width: 7px; height: 15px; margin-left: -2px; background: var(--fg); animation: igCaret 1s steps(1) infinite; }
+  @keyframes igCaret { 50% { opacity: 0; } }
+  .igterm .why { margin: 6px 0 0 19px; font: 13px/1.45 var(--font); color: var(--muted); }
+  /* while the PC reads the lists, the top bar says so under the page's name */
+  header .brand p.hbusy { display: block; min-height: 0; margin: 1px 0 0; font-size: 13px; font-weight: 600; color: var(--pink); white-space: nowrap; }
+  .hbusy::after { content: "..."; display: inline-block; vertical-align: bottom; overflow: hidden; width: 0; animation: hDots 1.4s steps(4, end) infinite; }
+  @keyframes hDots { to { width: 1.2em; } }
 </style>
 </head>
 <body>
@@ -1112,6 +1161,7 @@
   <div class="brand">
     <h1 id="tabTitle">Stocks</h1>
     <p id="tabCount"></p>
+    <p id="igBusy" class="hbusy" role="status" hidden>Checking your list</p>
   </div>
   <button id="boardBtn" class="chartsbtn" aria-label="Open stock charts" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
@@ -1422,7 +1472,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.0";
+  const APP_VERSION = "11.1";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2024,6 +2074,7 @@
     $("demoBtn").hidden = current !== "Stocks";
     document.querySelector("header").classList.toggle("three", current === "Stocks");
     $("igBtn").hidden = current !== "Instagram";
+    $("igBusy").hidden = !(igChecking && current === "Instagram");      // the PC is reading the lists (v11.1)
     $("notesBtn").hidden = current !== "Claude News";
     $("chatBtn").hidden = true;                              // v9.2: the Claude bot opens the chat, from every screen
     notesBadge(); renderMarket();
@@ -4463,46 +4514,104 @@
     $("igPick").classList.remove("busy"); $("igPick").textContent = "Load my Instagram export";
     e.target.value = "";
   });
-  // Check button: ask the PC. If it is on, it answers and sends a fresh followers report.
-  let pcAsking = false;
-  async function askPc() {
-    if (pcAsking) return;
-    pcAsking = true;
-    const el = $("igPc");
-    const show = (cls, title, text, again) => {
-      el.innerHTML = `<div class="lbl ${cls}">${esc(title)}</div><div class="d">${esc(text)}</div>`
-        + (again ? `<button id="igAgain" class="small ghost" style="margin-top:10px">Ask the PC again</button>` : "");
-      if (again) $("igAgain").onclick = askPc;
+  // The Check button (v11.1). A pop-up in the middle of the screen goes through the steps one under the
+  // other, like lines in a terminal: is the PC on, are you connected to Instagram. When both are yes it
+  // closes, the top bar says "Checking your list", and the report arrives as messages when the PC is done.
+  // The PC answers on the status channel with the request's id: at once {state: "started" | "busy" |
+  // "limited" | "too-soon"} (pc_listener.py), then {state: "login-ok" | "login-missing"} when its Instagram
+  // window is open, and {state: "done" | "failed"} at the end (instagram_check.py). The page with the
+  // export file ("Check without the PC") opens from the pop-up when the PC cannot do it.
+  const IG_KEY = "cn.igCheck";                              // {id, until}: a check that runs, so the top bar still says so after the app was closed
+  let igChecking = null, igPopOpen = false;
+  const igBusyShow = () => { $("igBusy").hidden = !(igChecking && current === "Instagram"); };
+  async function igStatus(id, wanted) {                    // the PC's newest answer to this request that is one of `wanted`, or null
+    try {
+      const text = await (await fetch(`${C.ntfy}/${C.topic}-status/json?poll=1&since=15m`, { cache: "no-store" })).text();
+      let hit = null;
+      for (const line of text.split("\n")) {
+        if (!line.trim()) continue;
+        let m, d;
+        try { m = JSON.parse(line); d = JSON.parse(m.message); } catch { continue; }
+        if (m.event === "message" && d && d.id === id && wanted.includes(d.state)) hit = d;
+      }
+      return hit;
+    } catch { return null; }
+  }
+  async function igWait(id, wanted, seconds, every) {      // ask again every `every` ms, for at most `seconds`
+    const end = Date.now() + seconds * 1000;
+    while (Date.now() < end) {
+      await new Promise((res) => setTimeout(res, every));
+      const d = await igStatus(id, wanted);
+      if (d) return d;
+    }
+    return null;
+  }
+  async function igFollow(id, until) {                     // until the PC says it is done: the top bar says "Checking your list"
+    igChecking = id; ls.set(IG_KEY, JSON.stringify({ id, until })); igBusyShow();
+    const d = await igWait(id, ["done", "failed", "login-missing"], Math.max(1, (until - Date.now()) / 1000), 5000);
+    if (igChecking !== id) return;
+    igChecking = null; ls.set(IG_KEY, ""); igBusyShow();
+    if (d && d.state === "done") { toast("Your list is here"); try { await fetchRecent(); render(); } catch {} }
+    else if (d) toast(d.title || "The check did not finish");
+  }
+  async function igCheck() {
+    if (igPopOpen || !$("pop").hidden) return;
+    if (igChecking) { toast("Still checking your list"); return; }
+    igPopOpen = true;
+    const lines = [];                                        // [look, words]: "run" = being checked, "ok", "bad"
+    let why = "", buttons = "";
+    const finish = () => { igPopOpen = false; closeRowMenu(); };
+    const draw = () => {
+      rowTicker = null;
+      $("popLift").innerHTML = ""; $("popLift").className = "poplift";
+      $("popMenu").className = "popmenu center";
+      $("popMenu").innerHTML = `<div class="igterm" role="status">${lines.map((l) => `<div class="ln ${l[0]}">${esc(l[1])}</div>`).join("")}${why ? `<p class="why">${esc(why)}</p>` : ""}</div>${buttons}`;
+      $("pop").hidden = false;
+      if ($("igPopAgain")) $("igPopAgain").onclick = () => { finish(); igCheck(); };
+      if ($("igPopFile")) $("igPopFile").onclick = () => { finish(); $("igError").hidden = true; renderIg(); openScreen("ig"); };
+      if ($("popNo")) $("popNo").onclick = finish;
+    };
+    const stop = (words, reason, again) => {               // a step said no: its line turns red, the reason under it, and what can be done
+      lines[lines.length - 1] = ["bad", words]; why = reason || "";
+      buttons = (again ? `<button type="button" id="igPopAgain" class="no ok">Try again</button>` : "")
+        + `<button type="button" id="igPopFile" class="no ok">Check without the PC</button><button type="button" id="popNo" class="no ok">Close</button>`;
+      draw();
+      popSticky = false; popClosed = () => { igPopOpen = false; };
     };
     const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-    show("", "Asking your PC…", "Checking whether it is switched on.", false);
+    lines.push(["run", "Checking if your PC is on"]);
+    draw();
+    popSticky = true;                                        // a tap beside it does not close it while it is checking
+    haptic();
     try {
       const r = await fetch(`${C.ntfy}/${C.topic}-commands`, { method: "POST", headers: { "Title": "instagram-check" },
         body: JSON.stringify({ type: "instagram-check", id, time: Date.now() }) });
       if (!r.ok) throw new Error(r.status);
-    } catch {
-      show("down", "Could not send the request", "Check this phone's internet connection and try again.", true);
-      pcAsking = false; return;
+    } catch { stop("Could not ask your PC", "Check this phone's internet connection and try again.", true); return; }
+    const ack = await igWait(id, ["started", "busy", "limited", "too-soon"], 26, 2000);
+    if (!ack) { stop("Your PC did not answer", "It is switched off or asleep. Press Check again when it is on.", true); return; }
+    lines[0] = ["ok", "Your PC is on"];
+    if (ack.state === "limited") { lines.push(["bad", ""]); stop("Instagram asked for a break", ack.text, false); return; }
+    if (ack.state === "too-soon") { lines.push(["bad", ""]); stop("Too soon for another check", ack.text, false); return; }
+    let log = null;
+    if (ack.state === "busy") lines.push(["ok", "A check is already running"]);
+    else {
+      lines.push(["run", "Checking if you're connected to Instagram"]);
+      draw();
+      log = await igWait(id, ["login-ok", "login-missing", "failed", "done"], 75, 2000);
+      if (log && log.state === "login-missing") { stop("Not connected to Instagram", log.text || "On the PC, open the ClaudeNews\\Instagram folder and double-click \"Log in to Instagram\". Then press Check again.", false); return; }
+      if (log && log.state === "failed") { stop(log.title || "The check stopped", log.text, false); return; }
+      lines[1] = ["ok", log ? "Connected to Instagram" : "Your PC is reading Instagram"];      // no word from an older PC program: carry on
     }
-    let ack = null;
-    const deadline = Date.now() + 26000;
-    while (!ack && Date.now() < deadline) {
-      await new Promise((res) => setTimeout(res, 2000));
-      try {
-        const text = await (await fetch(`${C.ntfy}/${C.topic}-status/json?poll=1&since=3m`, { cache: "no-store" })).text();
-        for (const line of text.split("\n")) {
-          if (!line.trim()) continue;
-          let m, d;
-          try { m = JSON.parse(line); d = JSON.parse(m.message); } catch { continue; }
-          if (m.event === "message" && d && d.id === id) ack = d;
-        }
-      } catch { /* keep trying until the deadline */ }
-    }
-    if (!ack) show("down", "Your PC did not answer", "It is switched off or asleep, so a report can't be made right now. The next automatic one is on Friday at 12:00. Press Check again when the PC is on.", true);
-    else show(ack.state === "started" || ack.state === "busy" ? "up" : "", ack.title || "Your PC is on", ack.text || "", ack.state !== "started");
-    pcAsking = false;
+    lines.push(["run", "Checking your list"]);
+    draw();
+    await new Promise((res) => setTimeout(res, 1400));
+    finish();
+    if (tabs.includes("Instagram")) goToTab("Instagram", false);
+    igFollow(id, Date.now() + (ack.state === "busy" ? 3 : 10) * 60000);
   }
-  $("igBtn").onclick = () => { $("igError").hidden = true; renderIg(); openScreen("ig"); askPc(); };
+  $("igBtn").onclick = igCheck;
+  try { const c = JSON.parse(ls.get(IG_KEY, "") || "null"); if (c && c.id && c.until > Date.now()) igFollow(String(c.id), Number(c.until)); } catch {}
 
   // ---- demo account: practice trading with pretend money ---------------------
   // Real prices (the latest the checker has), pretend dollars. Everything is kept on this
