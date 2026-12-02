@@ -924,6 +924,7 @@
           font: italic 700 12px/1 Georgia, "Times New Roman", serif; display: grid; place-items: center; }
   .more { display: block; margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--muted); }
   #kNote .more { flex-basis: 100%; margin-top: 2px; }
+  .popmenu .tip { background: var(--surface-2); border-radius: 18px; padding: 16px 18px; font-size: 15px; line-height: 1.5; color: var(--fg); }      /* v11.11: what the (i) says, as a card that pops out of it */
   .hint { margin: 0 0 6px; }
   .hint .glowtxt { color: inherit; }
 
@@ -1601,7 +1602,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.10";
+  const APP_VERSION = "11.11";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2307,7 +2308,19 @@
     scr.style.setProperty("--py", Math.round(r.top + r.height / 2) + "px");
     scr.style.setProperty("--pop-ms", POP_MS + "ms");
     scr.classList.add("popin");                              // taken off again when the screen closes (closeScreen): taking it off earlier would start the slide from the right
+    scr.style.animation = "";
+    clearTimeout(scr._popT);                                 // and by the clock, should the "animationend" below not come
+    scr._popT = setTimeout(() => { if (!scr.hidden && scr.classList.contains("popin")) scr.style.animation = "none"; }, POP_MS + 120);
   }
+  // v11.11: once a screen has grown open, its opening animation is let go of ("none", so the slide from
+  // the right does not start instead). Until now the finished animation stayed on the screen for as long
+  // as it was open, and the chat opens this way since v11.4: on the iPhone the writing box then had to
+  // be pressed lower than where it is drawn ("i need to press really low on the screen to open the
+  // keyboard"). A finished movement that is kept on a screen is a known cause of that on iPhones.
+  document.addEventListener("animationend", (e) => {
+    const el = e.target;
+    if (e.animationName === "popIn" && el && el.classList && el.classList.contains("screen")) el.style.animation = "none";
+  });
   // popOpen / popBack: a card that is already in its place grows out of `from`, or shrinks back into it.
   // The frames of a pop: the card as small as `from` and in its place, and the card as it is.
   // - The card's own opening animation is switched off first (it comes back when the card is hidden):
@@ -2800,11 +2813,12 @@
   const freshStart = (el) => { if (el && el._resetSwipe) el._resetSwipe(); };   // stop a closing movement that is still running
   function openScreen(id) {
     freshStart($(id));
+    if ($(id).hidden) { $(id).style.animation = ""; clearTimeout($(id)._popT); }      // v11.11: see the "animationend" listener above (not for a screen that is open already: it would bring the kept animation back)
     const from = pressedJust();                              // v11.4: opened by a press: the screen grows out of what was pressed
     if (from && !$(id).classList.contains("popin")) popFrom(from, id);
     $(id).hidden = false; $(id).scrollTop = 0;
   }
-  function closeScreen(id) { $(id).hidden = true; $(id).classList.remove("popin"); }
+  function closeScreen(id) { $(id).hidden = true; $(id).classList.remove("popin"); $(id).style.animation = ""; clearTimeout($(id)._popT); }
   document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => closeScreen(b.dataset.close));
 
   async function openBoard() {
@@ -3671,7 +3685,16 @@
   }
   // While the writing box has the cursor the keyboard is up, whatever the phone reports about its screen.
   $("chatText").addEventListener("focus", () => { $("chat").classList.add("typing"); setTimeout(() => { $("chatList").scrollTop = $("chatList").scrollHeight; }, 400); });
-  $("chatText").addEventListener("blur", () => { $("chat").classList.remove("typing"); });
+  $("chatText").addEventListener("blur", () => {
+    $("chat").classList.remove("typing");
+    // v11.11: when the keyboard goes away an iPhone can leave the page a little off from where it draws
+    // it, and then a press lands beside the thing it was meant for. Scrolling the page to where it
+    // already is puts the two together again.
+    setTimeout(() => { try { window.scrollTo(window.scrollX, window.scrollY); } catch {} }, 300);
+  });
+  // v11.11: a press anywhere in the strip of the writing box (beside it, under it) opens the keyboard,
+  // not only a press on the box itself.
+  $("chatForm").addEventListener("click", (e) => { if (!e.target.closest("button, label, textarea, input")) $("chatText").focus(); });
   // A tap on the chat itself (the messages, the top bar), not on a button, puts the keyboard away.
   $("chat").addEventListener("click", (e) => { if (!e.target.closest("button, textarea, input, label, form")) $("chatText").blur(); });
   let chatFull = 0;                                          // the tallest free area seen: the screen without a keyboard
@@ -7022,14 +7045,33 @@
   new MutationObserver(() => { if (!liveDue) { liveDue = true; requestAnimationFrame(liveScan); } })
     .observe(document.body, { childList: true, subtree: true, characterData: true });
 
-  // v11: the (i) next to a short help line opens and closes the longer text after it
+  // v11: the (i) next to a short help line says the longer text that is kept, hidden, after it.
+  // v11.11 (the user, from the phone: "When i press (i) dont show the text just use a popping message
+  // that says it"): the text is no longer shown under the line. It opens as a small card in the middle
+  // of the screen that grows out of the (i) (the observer above pops it: the (i) was the last thing
+  // pressed), and a tap anywhere shrinks it back into the (i).
+  let tipFrom = null, tipClosing = false;
+  const tipOpen = () => !$("pop").hidden && !!$("popMenu").querySelector(".tip");
+  function tipClose() {
+    if (tipClosing) return;
+    tipClosing = true;
+    const from = tipFrom && tipFrom.isConnected ? tipFrom : null;
+    tipFrom = null;
+    popBack($("popMenu"), from, () => { tipClosing = false; closeRowMenu(); });
+  }
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest && e.target.closest(".ibtn");
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
     const more = b.closest(".tipline") && b.closest(".tipline").nextElementSibling;
-    if (more && more.classList.contains("more")) more.hidden = !more.hidden;
+    if (!more || !more.classList.contains("more") || !$("pop").hidden) return;
+    rowTicker = null; tipFrom = b; tipClosing = false;
+    $("popLift").innerHTML = ""; $("popLift").className = "poplift";
+    $("popMenu").className = "popmenu center";
+    $("popMenu").innerHTML = `<div class="tip" role="note">${more.innerHTML}</div>`;
+    $("pop").hidden = false;
   }, true);
+  $("pop").addEventListener("click", (e) => { if (!tipOpen()) return; e.stopPropagation(); tipClose(); }, true);      // on the card or beside it
 
   (async () => {
     // This page is a new version and the background worker is still the old one: it is about to
