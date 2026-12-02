@@ -917,7 +917,7 @@
   el.addEventListener("click", done);                               // a tap skips it
   el.addEventListener("touchstart", done, { passive: true });
   setTimeout(done, LONGEST + 800);                                  // never in the way, whatever happens
-  raf = requestAnimationFrame(frame);
+  frame(began);                                                     // the first picture now: the rest of the page is still being read
 })();
 </script>
 <header>
@@ -1231,7 +1231,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "10.3";
+  const APP_VERSION = "10.4";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -4325,7 +4325,7 @@
   function linesPayload() {
     const lines = demo && Array.isArray(demo.lines) ? demo.lines : [];
     const sells = [...new Set(lines.filter((L) => L.side === "sell").map((L) => L.t))];
-    return { lines: lines.map((L) => ({ id: L.id, t: L.t, side: L.side, dir: L.dir, price: L.price, until: L.until })),
+    return { lines: lines.map((L) => ({ id: L.id, t: L.t, side: L.side, dir: L.dir, price: L.price, until: L.until, created: L.created || 0 })),
              own: sells.filter((t) => demo.pos[t] && demo.pos[t].shares > 0).sort(), cash: !!demo && demo.cash >= 1 };
   }
   const linesSign = (p) => (p.lines.length ? JSON.stringify([p.lines.map((L) => [L.id, L.t, L.side, L.dir, L.price]), p.own, p.cash]) : "none");
@@ -5115,38 +5115,71 @@
   // ---- lines on a chart that trade for you (your demo) ---------------------------
   // A line is a price on one stock with an order: buy for an amount, or sell all your shares.
   // It acts when the price reaches it, from above or from below, whichever side the price was on
-  // when the line was made. The price is followed in 15-minute steps of market time (in whole days
-  // for anything older than the last five trading days); the order fills at the line's price, or at
-  // the step's opening price when the price jumped past the line. A sell line waits while you hold
-  // none of the stock. Each line works once and is then removed.
+  // when the line was made. The price is followed in steps of market time: the one-minute candles of
+  // the stock that is open in the candles window, 5-minute steps for the day that is running,
+  // 15-minute steps for the four days before it, whole days for anything older. The order fills at
+  // the line's price, or at the step's opening price when the price jumped past the line. A sell
+  // line waits while you hold none of the stock. Each line works once and is then removed.
+  //
+  // Every step says which stretch of time it covers (a up to b). A line looks at a step when the
+  // step began after the line was drawn (L.created), and holds something the line has not seen yet
+  // (it ends after L.until, the moment up to which the price was followed). The newest step is
+  // still being made when it arrives ("open"), so it is looked at again every time until a newer
+  // one exists. (Until v10.4 it counted as seen, and what happened in the rest of it was missed:
+  // "somethimes the stocks cross a line but stil doesnt but, sell", 2 Dec 2026. Then, too, nothing
+  // was counted in the first quarter of an hour after a line was drawn.)
   const MAX_LINES = 20;
-  function lineSteps(s) {                                  // the stock's price steps in order of time: { time, o, h, l }
-    const ok = Array.isArray(s.week) && Array.isArray(s.week_c) && s.week.length === s.week_c.length && s.week.length;
-    const wk = ok ? s.week.map((p, k) => ({ time: p[0] * 60000, o: s.week_c[k][0], h: s.week_c[k][1], l: s.week_c[k][2] })) : [];
-    const firstDay = wk.length ? Math.floor(wk[0].time / 86400000) : Infinity;
-    const days = (barsOf(s) || []).filter((b) => b.d < firstDay).map((b) => ({ time: b.d * 86400000 + 14.5 * 3600000, o: b.o, h: b.h, l: b.l }));
-    return days.concat(wk);
+  function lineSteps(s) {                                  // the stock's price steps in order of time: { time, a, b, o, h, l, open }
+    const M = 60000, DAY = 86400000;
+    const pair = (p, c) => Array.isArray(p) && Array.isArray(c) && p.length === c.length && p.length > 0;
+    let out = [];
+    if (pair(s.week, s.week_c)) s.week.forEach((p, k) => {  // a 15-minute step: the 5-minute candles since the step before it, same day only
+      const prev = k ? s.week[k - 1][0] : null, same = prev != null && Math.floor(prev / 1440) === Math.floor(p[0] / 1440);
+      out.push({ time: p[0] * M, a: (same ? prev + 5 : p[0] - 10) * M, b: (p[0] + 5) * M, o: s.week_c[k][0], h: s.week_c[k][1], l: s.week_c[k][2] });
+    });
+    const firstDay = out.length ? Math.floor(out[0].time / DAY) : Infinity;
+    if (pair(s.today, s.today_c) && (!out.length || s.today[s.today.length - 1][0] * M >= out[out.length - 1].time)) {
+      const from = s.today[0][0] * M;                        // the newest day: its own 5-minute candles instead
+      out = out.filter((c) => c.time < from);
+      s.today.forEach((p, k) => out.push({ time: p[0] * M, a: p[0] * M, b: (p[0] + 5) * M, o: s.today_c[k][0], h: s.today_c[k][1], l: s.today_c[k][2] }));
+    }
+    if (out.length) out[out.length - 1].open = true;         // the newest step of the stock data: still being made
+    const m1 = (kLive[s.ticker] || {}).m1;                   // the stock in the candles window: its one-minute candles, where there are any
+    if (Array.isArray(m1) && m1.length) {
+      const a1 = m1[0][0] * M, b1 = (m1[m1.length - 1][0] + 1) * M;
+      out = out.filter((c) => !(c.a >= a1 && c.b <= b1));
+      for (const r of m1) out.push({ time: r[0] * M, a: r[0] * M, b: (r[0] + 1) * M, o: r[1], h: r[2], l: r[3] });
+      out[out.length - 1].open = true;                       // and so is the newest minute
+    }
+    const days = (barsOf(s) || []).filter((b) => b.d < firstDay).map((b) => ({ time: b.d * DAY + 14.5 * 3600000, a: b.d * DAY + 13 * 3600000, b: b.d * DAY + 21.5 * 3600000, o: b.o, h: b.h, l: b.l }));
+    return days.concat(out).filter((c) => [c.o, c.h, c.l].every(Number.isFinite)).sort((x, y) => x.a - y.a || x.b - y.b);
   }
-  function linesSync() {                                   // carry out every line that was reached. True when something changed.
+  function linesSync() {                                   // carry out every line that was reached. True when a line traded.
     if (!demo || !Array.isArray(demo.lines) || !demo.lines.length || !stocks || !stocks.stocks) return false;
     const events = [];
     for (const L of demo.lines) {
       const s = listStock(L.t);
       if (!s) continue;                                      // off your list for now: the line waits
-      for (const c of lineSteps(s)) if (c.time > L.until) events.push({ L, c, s });
+      const born = Number(L.created) || 0;
+      for (const c of lineSteps(s)) if (c.a >= born && c.b > L.until) events.push({ L, c, s });
     }
     if (!events.length) return false;
-    events.sort((a, b) => a.c.time - b.c.time || (a.L.side === "sell" ? -1 : 1) - (b.L.side === "sell" ? -1 : 1));
+    events.sort((a, b) => a.c.a - b.c.a || (a.L.side === "sell" ? -1 : 1) - (b.L.side === "sell" ? -1 : 1));
     const done = new Set(), said = [];
+    let moved = false;
     for (const { L, c, s } of events) {
       if (done.has(L.id)) continue;
-      L.until = c.time;
+      const seen = Math.max(L.until, c.open ? c.a : c.b);   // a step that is still being made is looked at again next time
+      if (seen !== L.until) { L.until = seen; moved = true; }
       const reached = L.dir === "above" ? c.h >= L.price : c.l <= L.price;
       if (!reached) continue;
       const price = L.dir === "above" ? Math.max(c.o, L.price) : Math.min(c.o, L.price);
       if (L.side === "sell") {
         const p = demo.pos[L.t];
-        if (!p || !(p.shares > 0)) continue;                 // nothing to sell yet: keep waiting
+        if (!p || !(p.shares > 0)) {                         // nothing to sell yet: keep waiting, for the next time the price comes here
+          if (L.until < c.b) { L.until = c.b; moved = true; }
+          continue;
+        }
         const total = p.shares * price;
         demo.trades.push({ t: L.t, side: "sell", shares: p.shares, price, total, gain: total - p.cost, time: c.time, line: true });
         demo.cash += total; delete demo.pos[L.t];
@@ -5162,11 +5195,12 @@
       }
       done.add(L.id);
     }
+    if (!done.size && !moved) return false;
     demo.lines = demo.lines.filter((L) => !done.has(L.id));
     if (demo.trades.length > 500) demo.trades = demo.trades.slice(-500);
     saveDemo();
     if (said.length) toast("Your line " + said.join(", and ") + ".");
-    return true;
+    return done.size > 0;
   }
   const lineWords = (L, name) => `${L.side === "buy" ? "Buy " + money(L.amount) + " of " + name : "Sell all your " + name} when it ${L.dir === "above" ? "rises" : "drops"} to ${money(L.price)}`;
   function renderLines(s) {                                // the card under a stock's chart, when it was opened from My demo
@@ -5238,8 +5272,8 @@
     if (!Array.isArray(demo.lines)) demo.lines = [];
     if (demo.lines.length >= MAX_LINES) { toast("You have " + MAX_LINES + " lines already. Delete one first."); return; }
     const now = Date.now();
-    // "until": the moment up to which the price has been followed. The first step counted starts after the line was made.
-    demo.lines.push(Object.assign(r.line, { id: now.toString(36) + Math.random().toString(36).slice(2, 6), created: now, until: now + 14 * 60000 }));
+    // "until": the moment up to which the price has been followed. The first step counted starts after the line was made ("created").
+    demo.lines.push(Object.assign(r.line, { id: now.toString(36) + Math.random().toString(36).slice(2, 6), created: now, until: now }));
     saveDemo();
     if (dStock && !$("detail").hidden) { renderLines(dStock); drawDetail(); }
     refreshDesk();
@@ -5686,7 +5720,15 @@
     setInterval(async () => {
       if (document.hidden || $("desk").hidden || !kTicker || kBusy) return;
       kBusy = true;
-      try { if (await liveLoad(kTicker)) refreshDesk(); } finally { kBusy = false; }
+      try {
+        if (await liveLoad(kTicker)) {
+          if (demo && linesSync()) {                           // a line was reached in the newest minute: it trades now
+            if (!$("demo").hidden) renderDemo();
+            if (!$("detail").hidden && dStock) { renderDetailExtras(dStock); drawDetail(); }
+          }
+          refreshDesk();
+        }
+      } finally { kBusy = false; }
     }, 5000);
     // While the window is open the newest prices are fetched every minute, and your lines are checked.
     // (When the Demo is open underneath, its own minute timer does this.)

@@ -1,5 +1,5 @@
 /* Claude News service worker: offline shell + push notifications. */
-const CACHE = "claude-news-v95";
+const CACHE = "claude-news-v96";
 const STATE = "claude-news-state";          // small notes shared with the page; kept across updates
 const SHELL = ["./", "./index.html", "./config.js", "./manifest.webmanifest",
                "./icons/icon-192.png", "./icons/icon-512.png", "./icons/logo.svg"];
@@ -53,7 +53,8 @@ async function pruneOld() {
 
 // ---- lifecycle ------------------------------------------------------------
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // straight from the server, past the phone's own short-lived copies: a new version's page must be the new one
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -66,26 +67,32 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-// The page itself: network first so a new version shows up at once, cache when offline.
+// The page itself: the copy kept on the phone, at once, so the opening animation is on the screen
+// from the first moment instead of an empty screen while the page comes over the internet (v10.4;
+// until then it was network first). The newest page is fetched behind it and kept for the next
+// start. A new version still arrives by itself: every version changes this file, the phone sees
+// that, installs the new worker with the new page (see "install"), and the app loads again.
+// Live data (data/...): network first, the kept copy when offline.
 // Other same-origin files: cache first, refreshed in the background. Everything else untouched.
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
-  const isPage = event.request.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("index.html")
-              || (url.pathname.includes("/data/") && !url.pathname.endsWith("tickers.txt"));   // live data: network first; the big ticker list is fine from cache
-  event.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      // the app page is one page whatever follows the "?" (a tapped notification adds ?tab=...)
-      const key = event.request.mode === "navigate" ? url.origin + url.pathname : event.request;
-      const cached = await cache.match(key);
-      const req = isPage ? new Request(url.href, { cache: "no-cache", credentials: "same-origin" }) : event.request;
-      const network = fetch(req).then((res) => {
-        if (res && res.ok) cache.put(key, res.clone());
-        return res;
-      }).catch(() => cached);
-      return isPage ? network : (cached || network);
-    })
-  );
+  const isPage = event.request.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("index.html");
+  const isData = url.pathname.includes("/data/") && !url.pathname.endsWith("tickers.txt");     // the big ticker list is fine from cache
+  const work = caches.open(CACHE).then(async (cache) => {
+    // the app page is one page whatever follows the "?" (a tapped notification adds ?tab=...)
+    const key = event.request.mode === "navigate" ? url.origin + url.pathname : event.request;
+    const cached = await cache.match(key);
+    const req = isPage || isData ? new Request(url.href, { cache: "no-cache", credentials: "same-origin" }) : event.request;
+    let kept = Promise.resolve();
+    const network = fetch(req).then((res) => {
+      if (res && res.ok) kept = cache.put(key, res.clone()).catch(() => {});
+      return res;
+    }).catch(() => cached);
+    return { answer: isData ? network : (cached || network), behind: network.then(() => kept) };
+  });
+  event.respondWith(work.then((w) => w.answer));
+  event.waitUntil(work.then((w) => w.behind).catch(() => {}));      // the worker stays alive until the download behind the answer is kept
 });
 
 // ---- push -----------------------------------------------------------------

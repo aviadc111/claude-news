@@ -6,18 +6,22 @@ it drops to Y". The demo account lives on the phone, so the buying and selling h
 (linesSync in index.html) the next time it is open. For a message at the moment itself, the app
 tells the checker where the lines are, and nothing more about the account:
 
-    {"type": "lines", "lines": [{"id", "t", "side", "dir", "price", "until"}], "own": [tickers], "cash": bool}
+    {"type": "lines", "lines": [{"id", "t", "side", "dir", "price", "until", "created"}], "own": [tickers], "cash": bool}
 
-    side   "buy" or "sell"            dir    "above" (the price has to rise to it) or "below"
-    until  milliseconds: the price has been followed up to here
+    side     "buy" or "sell"            dir    "above" (the price has to rise to it) or "below"
+    until    milliseconds: the price has been followed up to here
+    created  milliseconds: when the line was drawn (0 from an app older than v10.4)
     own    the stocks with a Sell line that the demo holds (a Sell line waits while it holds none)
     cash   whether the demo has money to buy with
 
 No amounts and no balances. The lines are kept encrypted in data/lines.enc (same key as the phone
 list), so nothing readable is published.
 
-check() follows the price in the same 15-minute steps, with the same rules and in the same order
-as the app, so the message and the app's trade agree: a line is reached when a step's high (for
+check() follows the price in the same steps, with the same rules and in the same order as the app
+(lineSteps and linesSync in index.html), so the message and the app's trade agree: 5-minute steps
+for the day that is running and 15-minute steps for the four days before it. A line looks at a
+step that began after the line was drawn and that ends after "until"; the newest step is still
+being made, so it is looked at again in the next check. A line is reached when a step's high (for
 "above") or low (for "below") touches it, and it fills at the line's price, or at the step's
 opening price when the price jumped past the line.
 """
@@ -58,8 +62,9 @@ def clean(payload):
     for L in payload.get("lines") if isinstance(payload.get("lines"), list) else []:
         try:
             line = {"id": str(L["id"]), "t": str(L["t"]).upper(), "side": L["side"], "dir": L["dir"],
-                    "price": round(float(L["price"]), 4), "until": int(L["until"])}
-        except (KeyError, TypeError, ValueError):
+                    "price": round(float(L["price"]), 4), "until": int(L["until"]),
+                    "created": max(0, int(L.get("created") or 0))}
+        except (KeyError, TypeError, ValueError, AttributeError):
             continue
         if (ID_RE.match(line["id"]) and TICKER_RE.match(line["t"]) and line["side"] in ("buy", "sell")
                 and line["dir"] in ("above", "below") and 0 < line["price"] < 10_000_000 and line["until"] > 0
@@ -87,11 +92,23 @@ def merge(state, payload):
 
 
 def steps(r):
-    """A stock's 15-minute steps of the last five trading days: (time in ms, open, high, low)."""
+    """A stock's price steps of the last five trading days, in order of time:
+    (time in ms, from ms, up to ms, open, high, low). The newest day in 5-minute steps, the days
+    before it in 15-minute steps (each one: the 5-minute candles since the step before it)."""
+    M = 60000
+    out = []
     week, bars = r.get("week") or [], r.get("week_c") or []
-    if not week or len(week) != len(bars):
-        return []
-    return [(p[0] * 60000, b[0], b[1], b[2]) for p, b in zip(week, bars)]
+    if week and len(week) == len(bars):
+        for k, (p, b) in enumerate(zip(week, bars)):
+            prev = week[k - 1][0] if k else None
+            same = prev is not None and prev // 1440 == p[0] // 1440
+            out.append((p[0] * M, ((prev + 5) if same else (p[0] - 10)) * M, (p[0] + 5) * M, b[0], b[1], b[2]))
+    today, tbars = r.get("today") or [], r.get("today_c") or []
+    if today and len(today) == len(tbars) and (not out or today[-1][0] * M >= out[-1][0]):
+        start = today[0][0] * M
+        out = [c for c in out if c[0] < start]
+        out += [(p[0] * M, p[0] * M, (p[0] + 5) * M, b[0], b[1], b[2]) for p, b in zip(today, tbars)]
+    return sorted(out, key=lambda c: (c[1], c[2]))
 
 
 def check(state, results):
@@ -103,15 +120,16 @@ def check(state, results):
         r = by.get(L["t"])
         if not r:
             continue                                         # off the list for now: the line waits
-        for when, o, h, l in steps(r):
-            if when > L["until"]:
-                events.append((when, 0 if L["side"] == "sell" else 1, L, o, h, l))
+        all_steps = steps(r)
+        for k, (when, a, b, o, h, l) in enumerate(all_steps):
+            if a >= int(L.get("created") or 0) and b > L["until"]:
+                events.append((a, 0 if L["side"] == "sell" else 1, L, o, h, l, when, b, k == len(all_steps) - 1))
     events.sort(key=lambda e: (e[0], e[1]))                  # in order of time; at the same moment a sale goes first
     own, done, fired = set(state["own"]), set(), []
-    for when, _, L, o, h, l in events:
+    for a, _, L, o, h, l, when, b, newest in events:
         if L["id"] in done:
             continue
-        L["until"] = when
+        L["until"] = max(L["until"], a if newest else b)     # the newest step is not finished: the next check looks at it again
         above = L["dir"] == "above"
         if not (h >= L["price"] if above else l <= L["price"]):
             continue
@@ -119,7 +137,8 @@ def check(state, results):
         cash = state["cash"]
         if L["side"] == "sell":
             if L["t"] not in own:
-                continue                                     # nothing to sell yet: keep waiting
+                L["until"] = max(L["until"], b)              # nothing to sell yet: keep waiting, for the next time the price comes here
+                continue
             own.discard(L["t"])
             state["cash"] = True                             # a sale brings money in
         elif cash:
