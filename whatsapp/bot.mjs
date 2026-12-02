@@ -258,22 +258,39 @@ function git(...args) {
   return execFileSync('git', args, { cwd: STATE_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
+// The branch holds ONE commit. Every save makes a commit with no parent and pushes it over the
+// old one (like the `live` branch of the stock checks), so old copies are not kept. The login
+// file is rewritten about 320 times a day and, being encrypted, does not compress: kept as
+// history it added about 275 MB a day to the repository (2.2 GB in nine days, Nov-Dec 2026).
+// Only one run works at a time (the workflow's concurrency group), so nothing else writes here.
 let committing = Promise.resolve();
+let unpushed = false;
 function commitState(message) {
   committing = committing.then(async () => {
     try {
       git('add', '-A');
-      if (git('status', '--porcelain') === '') return;
-      git('-c', 'user.name=whatsapp-watcher', '-c', 'user.email=whatsapp-watcher@users.noreply.github.com',
-          'commit', '-q', '-m', message);
+      if (git('status', '--porcelain') !== '') {
+        const commit = git('-c', 'user.name=whatsapp-watcher', '-c', 'user.email=whatsapp-watcher@users.noreply.github.com',
+                           'commit-tree', git('write-tree'), '-m', message);
+        git('update-ref', 'HEAD', commit);
+        unpushed = true;
+      }
     } catch (e) { log('could not commit the state:', e.message.slice(-200)); return; }
+    if (!unpushed) return;
     for (let i = 0; i < 3; i++) {
-      try { git('pull', '--rebase', '-q', 'origin', 'whatsapp-state'); git('push', '-q', 'origin', 'HEAD:whatsapp-state'); log('saved:', message); return; }
-      catch (e) { try { git('rebase', '--abort'); } catch {} await sleep(5000); }
+      try { git('push', '-q', '-f', 'origin', 'HEAD:refs/heads/whatsapp-state'); unpushed = false; log('saved:', message); return; }
+      catch (e) { await sleep(5000); }
     }
     log('could not push the state; the next save tries again');
   });
   return committing;
+}
+
+// Take the files the last run saved. The branch is replaced on every save, so this is a fetch and
+// a jump to the new commit, not a pull (a pull would try to join two unrelated commits).
+function refreshState() {
+  git('fetch', '-q', '--depth=1', 'origin', 'whatsapp-state');
+  git('reset', '-q', '--hard', 'FETCH_HEAD');
 }
 
 function loadState() {
@@ -475,7 +492,7 @@ async function watch() {
     if (i === 0) log('an older run is still connected; waiting for it to end');
     await sleep(15_000);
   }
-  try { git('pull', '-q', '--ff-only', 'origin', 'whatsapp-state'); } catch (e) { log('could not refresh the saved files:', e.message.slice(-200)); }
+  try { refreshState(); } catch (e) { log('could not refresh the saved files:', e.message.slice(-200)); }
 
   if (fs.existsSync(LOGIN_NEEDED) || !fs.existsSync(AUTH_FILE)) {
     log('not logged in to WhatsApp: run this workflow by hand with mode = login-qr');
