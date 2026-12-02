@@ -1051,6 +1051,21 @@
   header .brand p.hbusy { display: block; min-height: 0; margin: 1px 0 0; font-size: 13px; font-weight: 600; color: var(--pink); white-space: nowrap; }
   .hbusy::after { content: "..."; display: inline-block; vertical-align: bottom; overflow: hidden; width: 0; animation: hDots 1.4s steps(4, end) infinite; }
   @keyframes hDots { to { width: 1.2em; } }
+  /* v11.2: the stock stories. The company's logo on a white disc inside each bubble (its letters show until
+     the logo arrives, and stay when there is none), calmer green and red rings, and a last bubble with a
+     plus that opens the list for adding a stock (the "All" bubble is gone). */
+  .bub { --rc: color-mix(in srgb, var(--ok) 58%, var(--bg)); }
+  .bub.down { --rc: color-mix(in srgb, var(--danger) 58%, var(--bg)); }
+  .bub .pc { color: var(--ok); }
+  .bub.down .pc { color: var(--danger); }
+  .bub .ring { overflow: hidden; }
+  .bub .ring img { display: none; width: 66%; height: 66%; object-fit: contain; }
+  .bub .ring.pic { background: #fff; }
+  .bub .ring.pic b { display: none; }
+  .bub .ring.pic img { display: block; }
+  .bub.add .ring { background: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--surface-2); }
+  .bub.add .ring svg { width: 22px; height: 22px; color: var(--accent); }
+  .bub.add .pc { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -1472,7 +1487,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.1";
+  const APP_VERSION = "11.2";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -4775,26 +4790,47 @@
   // v11: the stocks as bubbles at the top of the Stocks category (pinned ones first, then the rest of
   // your list), and under them one line: what your demo is worth and the day's biggest move. Asked for
   // on 2 Dec 2026 as the replacement of the Charts button; the first bubble opens the whole list.
-  const GRID_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>';
-  let bubblesHtml = "", stripHtml = "";
+  // v11.2, from the user's answers about the "stories": the company's logo inside each bubble, softer
+  // rings, no "All" bubble but a last one with a plus that opens the list for adding a stock, and the
+  // order: the stocks the demo holds first, then the pinned ones, then the rest by the highest price.
+  // The logos come from a public picture address per ticker (no key, nothing about you is sent: no
+  // referrer either); a stock without one keeps its letters.
+  const PLUS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+  const LOGO_URL = (t) => `https://financialmodelingprep.com/image-stock/${encodeURIComponent(t)}.png`;
+  const logoOk = new Set();                                  // the tickers whose logo arrived: drawn again, they show it at once
+  let bubblesKey = "", stripHtml = "";
   function renderBubbles() {
     try {
       const row = $("bubbles"), strip = $("todayStrip");
       const on = current === "Stocks" && !!(stocks && stocks.stocks && stocks.stocks.length);
       row.hidden = !on;
       if (!on) { strip.hidden = true; return; }
-      const order = listTickers(stocks), first = pinned.filter((t) => order.includes(t));
-      const list = first.concat(order.filter((t) => !first.includes(t))).map(listStock).filter(Boolean);
-      const day = (s) => Number(s.day_pct) || 0;
-      const html = `<button type="button" class="bub all" data-all="1" aria-label="All your stocks: the list, adding one, the alerts"><span class="ring">${GRID_ICON}</span><span class="pc">All</span></button>`
-        + list.map((s) => { const t = String(s.ticker); return `<button type="button" class="bub ${day(s) >= 0 ? "up" : "down"}" data-t="${esc(t)}" aria-label="${esc(s.name)}, ${pct1(day(s))} today"><span class="ring"><b class="${t.length > 4 ? "s" : t.length > 3 ? "m" : ""}">${esc(t)}</b></span><span class="pc">${pct1(day(s))}</span></button>`; }).join("");
-      if (html !== bubblesHtml) { bubblesHtml = html; row.innerHTML = html; }
-      let top = null;
-      for (const s of list) if (!top || Math.abs(day(s)) > Math.abs(day(top))) top = s;
-      const parts = [];
-      if (demo) { const v = totalsOf(demo, listStock); parts.push(`<span>My demo <b>${money(v.value)}</b> <b class="${upDown(v.gain)}">${pctz(v.pct)}</b></span>`); }
-      if (top) parts.push(`<span>Biggest move <b>${esc(top.ticker)}</b> <b class="${day(top) >= 0 ? "up" : "down"}">${pct1(day(top))}</b></span>`);
-      const line = parts.join("");
+      const day = (s) => { const d = Number(s.day_pct) || 0; return Math.abs(d) < 0.05 ? 0 : d; }, price = (s) => Number(s.price) || 0;      // a hair under zero is zero, not a red "-0.0%"
+      const rank = (s) => (demo && demo.pos[s.ticker] && demo.pos[s.ticker].shares > 0) ? 0 : pinned.includes(s.ticker) ? 1 : 2;
+      const list = listTickers(stocks).map(listStock).filter(Boolean)
+        .sort((x, y) => rank(x) - rank(y) || (rank(x) === 1 ? pinned.indexOf(x.ticker) - pinned.indexOf(y.ticker) : price(y) - price(x)));
+      const key = list.map((s) => s.ticker).join(",");
+      if (key !== bubblesKey) {                              // other stocks or another order: the row is built again
+        bubblesKey = key;
+        row.innerHTML = list.map((s) => { const t = String(s.ticker); return `<button type="button" class="bub" data-t="${esc(t)}"><span class="ring${logoOk.has(t) ? " pic" : ""}"><b class="${t.length > 4 ? "s" : t.length > 3 ? "m" : ""}">${esc(t)}</b><img alt="" decoding="async" referrerpolicy="no-referrer" src="${esc(LOGO_URL(t))}"></span><span class="pc"></span></button>`; }).join("")
+          + `<button type="button" class="bub add" data-add="1" aria-label="Add a stock. Opens your list, with the alerts"><span class="ring">${PLUS_ICON}</span><span class="pc">Add</span></button>`;
+        row.querySelectorAll("img").forEach((img) => {
+          const t = img.closest(".bub").dataset.t;
+          const arrived = () => { if (img.naturalWidth > 1) { logoOk.add(t); img.parentNode.classList.add("pic"); } else img.remove(); };
+          if (img.complete) arrived(); else { img.onload = arrived; img.onerror = () => img.remove(); }
+        });
+      }
+      const at = {};
+      row.querySelectorAll(".bub[data-t]").forEach((b) => { at[b.dataset.t] = b; });
+      for (const s of list) {                                // the day's numbers change without the row being built again
+        const b = at[s.ticker];
+        if (!b) continue;
+        const words = pct1(day(s)), pc = b.querySelector(".pc");
+        b.classList.toggle("down", day(s) < 0);
+        if (pc.textContent !== words) { pc.textContent = words; b.setAttribute("aria-label", `${s.name}, ${words} today`); }
+      }
+      let line = "";
+      if (demo) { const v = totalsOf(demo, listStock); line = `<span>My demo <b>${money(v.value)}</b> <b class="${upDown(v.gain)}">${pctz(v.pct)}</b></span>`; }
       if (line !== stripHtml) { stripHtml = line; strip.innerHTML = line; }
       strip.hidden = !line;
     } catch {}
@@ -4802,11 +4838,11 @@
   $("bubbles").addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".bub");
     if (!b) return;
-    if (b.dataset.all) { openBoard(); return; }
+    if (b.dataset.add) { openBoard(); return; }
     const s = listStock(b.dataset.t);
     if (s && stocks) openDetail(s, stocks.rules);
   });
-  $("todayStrip").onclick = () => { if (demo) openDemo(); else openBoard(); };
+  $("todayStrip").onclick = () => { if (demo) openDemo(); };
   function renderMarket() {                                  // the strip under the title row of the Stocks category
     renderBubbles();
     try {
