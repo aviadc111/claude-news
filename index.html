@@ -1110,6 +1110,45 @@
   #ptr .pface { width: 19px; height: 19px; border-radius: 6px; background: var(--bot); display: flex; align-items: center; justify-content: center; gap: 3.5px; }
   #ptr .pface i { width: 3px; height: 6px; border-radius: 1.5px; background: #2a1408; transition: height .15s ease; }
   #ptr.ready .pface i { height: 9px; }                                 /* pulled far enough: his eyes go wide */
+  /* ---- v11.4: the "popping animation" (the user's name, 2 Dec 2026) ------------------------------
+     "when i press something is sliding fron himself to the middle of the screen". A screen grows out
+     of the thing that was pressed (popFrom: a stock's page out of its bubble), and an opened message
+     is a card in the middle of the screen that grows out of its row (popOpen) and goes back into it. */
+  .screen.popin { animation: popIn var(--pop-ms, 380ms) cubic-bezier(.2, .9, .25, 1) both; transform-origin: var(--px, 50%) var(--py, 50%); }
+  @keyframes popIn { from { transform: scale(.04); opacity: 0; border-radius: 48px; } 45% { opacity: 1; } }
+  #msgSheet { left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); top: 50%; bottom: auto; translate: 0 -50%;
+              border-radius: 22px; padding: 16px 16px 14px; animation: none; }      /* "translate", not "transform": the swipe and the pop use transform */
+  #msgSheet .grab { display: none; }
+  /* v11.4, from the user's answers on how things should move (2 Dec 2026) */
+  :root { --press: #3a3a3c; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --press: #d1d1d6; } }
+  :root[data-theme="light"] { --press: #d1d1d6; }
+  /* the press reaction, stronger */
+  button:active { transform: scale(.93); }
+  .chartsbtn:active { transform: scale(.9); }
+  .iconbtn:active { transform: scale(.8); }
+  .pick:active { transform: scale(.78); }
+  .bub:active .ring { transform: scale(.86); }
+  .tab:active .ico { transform: scale(.8); }
+  .msg:active, .srow:active, .drow[role="button"]:active, .igrow:active, .tstrip:active { background: var(--press); }
+  /* the tab icon's bounce, a little smaller */
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes tabPop { 0% { transform: scale(1); } 30% { transform: scale(.86); } 68% { transform: scale(1.08) translateY(-1.5px); } 100% { transform: scale(1); } }
+  }
+  /* an opened message: only the message, in bigger letters (a tap beside it or a swipe down closes it) */
+  #msgClose { display: none; }
+  #msgSheet h2 { font-size: 22px; }
+  #msgSheet .text { font-size: 18px; line-height: 1.5; }
+  /* the Add story: a small card in the middle with the search box, not a whole page */
+  .addpop { position: fixed; z-index: 21; left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px));
+            top: calc(env(safe-area-inset-top, 0px) + 96px); max-height: 62%; overflow-y: auto; overscroll-behavior: contain;
+            background: var(--surface); border-radius: 22px; padding: 16px; display: grid; gap: 10px; align-content: start; }
+  .addpop h2 { margin: 0; font-size: 20px; font-weight: 700; }
+  .addpop .addform, .addpop .suggest, .addpop .adderror { margin: 0; }
+  .addpop .addform input { background: var(--surface-2); }
+  .addpop .suggest { background: var(--surface-2); max-height: 250px; overflow-y: auto; }
+  .addpop .adderror { justify-self: start; }
+  #addPopList { justify-self: start; background: none; color: var(--accent); padding: 4px 0; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -1486,6 +1525,13 @@
   <p class="note">Saved on this phone only. It is not sent anywhere.</p>
 </section>
 
+<div id="addBg" class="sheet-bg" hidden></div>
+<section id="addPop" class="addpop" hidden aria-label="Add a stock">
+  <h2>Add a stock</h2>
+  <div id="addPopBody" style="display: grid; gap: 10px;"></div>
+  <button type="button" id="addPopList">My whole list</button>
+</section>
+
 <div id="msgBg" class="sheet-bg" hidden></div>
 <section id="msgSheet" class="sheet" hidden aria-label="Message">
   <div class="grab"></div>
@@ -1531,7 +1577,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.3";
+  const APP_VERSION = "11.4";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2200,6 +2246,63 @@
     $("msgExact").textContent = "Sent " + fmtExact(m.time);
     $("msgAgo").textContent = fmtAgo(m.time) + " · deletes itself " + fmtLeft(m.time);
   }
+  // ---- v11.4: the "popping animation" ----------------------------------------------------
+  // The user's name for it (2 Dec 2026): what you press grows out of itself into the screen.
+  // popFrom: the screen that is about to open grows out of the middle of `el` (instead of sliding in
+  // from the right). Call it right before the screen is opened.
+  const POP_MS = 600;                                        // "Slow", the user's pick: you see it grow
+  function popFrom(el, screenId) {
+    const scr = $(screenId);
+    if (calmMotion || !el || !scr) return;
+    const r = el.getBoundingClientRect();
+    scr.style.setProperty("--px", Math.round(r.left + r.width / 2) + "px");
+    scr.style.setProperty("--py", Math.round(r.top + r.height / 2) + "px");
+    scr.style.setProperty("--pop-ms", POP_MS + "ms");
+    scr.classList.add("popin");                              // taken off again when the screen closes (closeScreen): taking it off earlier would start the slide from the right
+  }
+  // popOpen / popBack: a card that is already in its place grows out of `from`, or shrinks back into it.
+  const popShape = (card, from) => {
+    const r = from.getBoundingClientRect(), f = card.getBoundingClientRect();
+    return r.width && f.width ? `translate(${(r.left - f.left).toFixed(1)}px, ${(r.top - f.top).toFixed(1)}px) scale(${(r.width / f.width).toFixed(4)}, ${(r.height / f.height).toFixed(4)})` : "";
+  };
+  function popOpen(card, from) {
+    if (calmMotion || !card.animate) return;
+    const small = from ? popShape(card, from) : "";
+    card.animate(small ? [{ transformOrigin: "0 0", transform: small, opacity: 0.3 }, { transformOrigin: "0 0", transform: "none", opacity: 1 }]
+                       : [{ transform: "scale(.9)", opacity: 0 }, { transform: "none", opacity: 1 }],
+                 { duration: small ? POP_MS : 220, easing: "cubic-bezier(.2, .9, .25, 1)" });
+  }
+  function popBack(card, from, then) {
+    const small = !calmMotion && card.animate && from ? popShape(card, from) : "";
+    if (!small) { then(); return; }
+    const a = card.animate([{ transformOrigin: "0 0", transform: "none", opacity: 1 }, { transformOrigin: "0 0", transform: small, opacity: 0 }],
+                           { duration: Math.round(POP_MS * 0.62), easing: "cubic-bezier(.5, 0, .8, .4)", fill: "forwards" });
+    a.onfinish = () => { then(); a.cancel(); };
+  }
+  // What the finger pressed last. A screen or a card that opens right after it grows out of it.
+  let pressedEl = null, pressedAt = 0;
+  document.addEventListener("pointerdown", (e) => {
+    pressedEl = e.target && e.target.closest ? e.target.closest("button, [role=button], .msg, .srow, .drow, .bub, label, a") : null;
+    pressedAt = Date.now();
+  }, true);
+  const pressedJust = () => (pressedEl && pressedEl.isConnected && Date.now() - pressedAt < 900 ? pressedEl : null);
+  // Cards (the settings card, buying and selling, a note's box, a question in the middle of the screen)
+  // are opened in many places by showing them, so they are caught here, the moment they show.
+  new MutationObserver((list) => {
+    for (const m of list) {
+      const el = m.target;
+      if (el.hidden || el.id === "msgSheet") continue;       // a message has its own row to grow out of (openMsg)
+      const from = pressedJust();
+      if (el.classList.contains("sheet")) { el._popFrom = from; if (from) popOpen(el, from); }
+      else if (el.id === "pop" && from && $("popMenu").classList.contains("center")) popOpen($("popMenu"), from);
+    }
+  }).observe(document.body, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+  const msgRow = (id) => [...document.querySelectorAll("#feed .msg")].find((x) => x.dataset.id === id) || null;
+  function msgPopOut() {                                     // Close, or a tap beside the card: it goes back into its row
+    if ($("msgSheet").hidden) return;
+    $("msgBg").style.transition = "opacity .2s ease-out"; $("msgBg").style.opacity = "0";
+    popBack($("msgSheet"), openMsgId && msgRow(openMsgId), () => { closeMsg(); $("msgBg").style.transition = ""; $("msgBg").style.opacity = ""; });
+  }
   function openMsg(id) {
     const m = messages.get(id);
     if (!m) return;
@@ -2216,6 +2319,7 @@
     $("msgSheet").hidden = false; $("msgBg").hidden = false;
     sizeMsg();
     $("msgScroll").scrollTop = 0;
+    popOpen($("msgSheet"), msgRow(id));                      // v11.4: out of its row, into the middle of the screen
   }
   // The card is as tall as its text plus a little empty space, an eighth of the screen (at most 88% of
   // the screen), with Close at its bottom. Pushing the text up past its end stretches it like a
@@ -2225,7 +2329,7 @@
     space.style.height = "0px"; card.style.height = "";
     const text = area.scrollHeight;                           // the message itself
     const frame = card.offsetHeight - area.clientHeight;      // the handle, Close and the card's edges
-    const air = Math.round(window.innerHeight * 0.12);
+    const air = Math.round(window.innerHeight * 0.03);        // v11.4: a card in the middle of the screen, without Close: little empty space under the text
     const height = Math.min(Math.round(window.innerHeight * 0.88), text + frame + air);
     card.style.height = height + "px";
     space.style.height = air + "px";
@@ -2626,8 +2730,13 @@
   }
 
   const freshStart = (el) => { if (el && el._resetSwipe) el._resetSwipe(); };   // stop a closing movement that is still running
-  function openScreen(id) { freshStart($(id)); $(id).hidden = false; $(id).scrollTop = 0; }
-  function closeScreen(id) { $(id).hidden = true; }
+  function openScreen(id) {
+    freshStart($(id));
+    const from = pressedJust();                              // v11.4: opened by a press: the screen grows out of what was pressed
+    if (from && !$(id).classList.contains("popin")) popFrom(from, id);
+    $(id).hidden = false; $(id).scrollTop = 0;
+  }
+  function closeScreen(id) { $(id).hidden = true; $(id).classList.remove("popin"); }
   document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => closeScreen(b.dataset.close));
 
   async function openBoard() {
@@ -4105,7 +4214,7 @@
       const haveList = tickerDB && tickerDB.length > 0;
       if (haveList ? !tickerMap.has(t) : !TICKER_RE.test(t)) { showError("No Stock Ticker as: " + t.slice(0, 20)); return; }
       hideError();
-      if (addTicker(t, stocks, tickerMap.get(t))) { input.value = ""; input.blur(); suggest(); }
+      if (addTicker(t, stocks, tickerMap.get(t))) { input.value = ""; input.blur(); suggest(); if (inputId === "addTicker") addPopClose(false); }      // added from the Add story's card: the card goes
     }
     input.addEventListener("input", () => { hideError(); suggest(); loadTickers().then(suggest); });
     input.addEventListener("focus", () => { loadTickers().then(suggest); });
@@ -4900,11 +5009,43 @@
   $("bubbles").addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".bub");
     if (!b) return;
-    if (b.dataset.add) { openBoard(); return; }
+    const ring = b.querySelector(".ring");
+    if (b.dataset.add) { addPopOpen(ring); return; }
     const s = listStock(b.dataset.t);
-    if (s && stocks) openDetail(s, stocks.rules);
+    if (s && stocks) { popFrom(ring, "detail"); openDetail(s, stocks.rules); }      // v11.4: the page grows out of the bubble
   });
   $("todayStrip").onclick = () => { if (demo) openDemo(); };
+  // v11.4: the Add story. "when i press the add button use the poping animation and just show a text box in
+  // the middle of the screen that i could write ticks and search, not a whole page". The list page's own
+  // search box (the field, its suggestions, its red message) moves into a small card while the card is
+  // open, and back when it closes, so it works exactly as on the list page. "My whole list" opens that page.
+  let addPopFrom = null;
+  function addPopOpen(from) {
+    if (!$("addPop").hidden) return;
+    $("addPopBody").append($("addForm"), $("addError"), $("addSuggest"));
+    $("addTicker").value = ""; $("addSuggest").hidden = true; $("addSuggest").innerHTML = ""; $("addError").hidden = true;
+    addPopFrom = from || null;
+    $("addBg").hidden = false; $("addPop").hidden = false;
+    try { $("addTicker").focus(); } catch {}                 // at once: an iPhone only opens the keyboard inside the press itself
+    popOpen($("addPop"), addPopFrom);
+    loadTickers();
+  }
+  function addPopClose(fast) {
+    if ($("addPop").hidden) return;
+    $("addTicker").blur();
+    const home = () => {
+      $("addPop").hidden = true; $("addBg").hidden = true; $("addBg").style.opacity = ""; $("addBg").style.transition = "";
+      const hint = $("boardHint");                            // back to the list page, in their old order
+      hint.parentNode.insertBefore($("addForm"), hint); hint.parentNode.insertBefore($("addError"), hint); hint.parentNode.insertBefore($("addSuggest"), hint);
+      $("addSuggest").hidden = true;
+    };
+    if (fast) { home(); return; }
+    $("addBg").style.transition = "opacity .2s ease-out"; $("addBg").style.opacity = "0";
+    popBack($("addPop"), addPopFrom && addPopFrom.isConnected ? addPopFrom : null, home);
+  }
+  $("addBg").onclick = () => addPopClose(false);
+  $("addBg").addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  $("addPopList").onclick = () => { popFrom($("addPopList"), "board"); addPopClose(true); openBoard(); };      // the list grows out of these words
   function renderMarket() {                                  // the strip under the title row of the Stocks category
     renderBubbles();
     try {
@@ -6395,7 +6536,7 @@
     // band: the part inside the sheet that stretches like a rubber band when it is pushed up past its end
     let sx = 0, sy = 0, d = 0, grab = 0, mode = "", dim = 300, speed = 0, lastP = 0, lastT = 0, timer = 0, busy = false;
     let prevY = 0, bandFrom = null;                            // where the finger was when the stretch began
-    const size = () => (dir === "down" ? el.offsetHeight : el.offsetWidth) || 300;
+    const size = () => (dir === "down" ? Math.max(el.offsetHeight, window.innerHeight - el.getBoundingClientRect().top) : el.offsetWidth) || 300;
     const at = (v) => (dir === "down" ? `translate3d(0, ${v}px, 0)` : `translate3d(${v}px, 0, 0)`);
     const place = (v) => {
       el.style.transform = v ? at(v) : "";
@@ -6507,12 +6648,29 @@
     if (bg) bg.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     el._resetSwipe = () => { clearTimeout(timer); busy = false; mode = ""; clean(); if (band) { band.style.transition = ""; band.style.transform = ""; band.style.willChange = ""; } };
     // Close with the same glide, for the Close and Back buttons and a tap beside a card.
-    return { out: () => { if (el.hidden || busy) return; dim = size(); d = 0; settle(true, 0); } };
+    return { out: () => {
+      if (el.hidden || busy) return;
+      const from = dir === "down" ? el._popFrom : null;
+      if (from && from.isConnected && !calmMotion) {           // v11.4: a card that grew out of a button shrinks back into it
+        el._popFrom = null; busy = true;
+        if (bg) { bg.style.transition = "opacity .25s ease-out"; bg.style.opacity = "0"; }
+        popBack(el, from, () => { busy = false; close(); clean(); });
+        return;
+      }
+      if (dir === "right" && el.classList.contains("popin") && !calmMotion && el.animate) {      // and a screen, to the place it grew out of
+        busy = true;
+        const a = el.animate([{ transform: "none", opacity: 1, borderRadius: "0px" }, { transform: "scale(.04)", opacity: 0, borderRadius: "48px" }],
+                             { duration: Math.round(POP_MS * 0.6), easing: "cubic-bezier(.5, 0, .8, .4)", fill: "forwards" });
+        a.onfinish = () => { busy = false; close(); clean(); a.cancel(); };
+        return;
+      }
+      dim = size(); d = 0; settle(true, 0);
+    } };
   }
   const msgSwipe = swipeToClose($("msgSheet"), "down", closeMsg, $("msgBg"), $("msgScroll"));
   const settingsSwipe = swipeToClose($("sheet"), "down", () => openSheet(false), $("sheetBg"));
   const holdSwipe = swipeToClose($("hold"), "down", closeHold, $("holdBg"));
-  $("msgBg").onclick = $("msgClose").onclick = msgSwipe.out;
+  $("msgBg").onclick = $("msgClose").onclick = msgPopOut;     // v11.4 (a swipe down still lets it glide away)
   $("sheetBg").onclick = settingsSwipe.out;
   $("holdBg").onclick = $("holdClose").onclick = holdSwipe.out;
   const tradeSwipe = swipeToClose($("trade"), "down", closeTrade, $("tradeBg"));
@@ -6615,7 +6773,7 @@
     el.classList.remove("live-up", "live-down");
     void el.offsetWidth;
     el.classList.add(to >= from ? "live-up" : "live-down");
-    const began = performance.now(), ms = 520;
+    const began = performance.now(), ms = 1100;              // "Roll slower", the user's pick: slow enough to follow
     const step = (now) => {
       if (!el.isConnected) { liveBusy.delete(el); return; }
       const t = Math.min(1, (now - began) / ms), e = 1 - Math.pow(1 - t, 3);
