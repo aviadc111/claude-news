@@ -16,7 +16,7 @@
 // Every person has a running number (`no`): it is their row in the sheet's "שמות" tab.
 
 export function emptyData() {
-  return { polls: {}, votes: {}, people: {}, alias: {}, members: {}, names: {}, peopleSeq: 0, published: {} };
+  return { polls: {}, votes: {}, people: {}, alias: {}, members: {}, names: {}, peopleSeq: 0, rowSeq: 0, leftoverTold: {}, published: {} };
 }
 
 export function normalise(data) {             // fills in parts an older file does not have
@@ -54,7 +54,7 @@ function merge(data, into, from) {             // two records turned out to be t
   if (into === from) return;
   const a = data.people[into] = data.people[into] || {}, b = data.people[from] || {};
   a.tags = { ...(b.tags || {}), ...(a.tags || {}) };
-  for (const k of ['phone', 'lid', 'waName', 'contactName', 'no']) if (a[k] == null && b[k] != null) a[k] = b[k];
+  for (const k of ['phone', 'lid', 'row']) if (a[k] == null && b[k] != null) a[k] = b[k];
   delete data.people[from];
   for (const [k, v] of Object.entries(data.alias)) if (v === from) data.alias[k] = into;
   for (const votes of Object.values(data.votes)) {
@@ -80,11 +80,9 @@ export function setMembers(data, chat, participants) {
 // What a person is called: the name typed in the sheet, then their tag in that group, then the
 // name the user saved in their contacts, then their own WhatsApp name, then "לא ידוע N" where N
 // is the person's row number in the "שמות" tab.
-export function numberOf(data, id) {
-  const p = data.people[id] = data.people[id] || {};
-  if (!p.no) { data.peopleSeq = (data.peopleSeq || 0) + 1; p.no = data.peopleSeq; }
-  return p.no;
-}
+// The row a person has in the sheet's names tab (the person on row n is on sheet line n + 1),
+// or '' when they have none. Rows are given out by assignRows.
+export const rowOf = (data, id) => (data.people[id] || {}).row || '';
 
 export function nameOf(data, id, chat) {
   const p = data.people[id] || {};
@@ -92,7 +90,8 @@ export function nameOf(data, id, chat) {
   if (typed) return typed;
   const tag = (p.tags && (p.tags[chat] || Object.values(p.tags)[0])) || '';
   if (tag.trim()) return tag.trim();
-  return `לא ידוע ${numberOf(data, id)}`;
+  const digits = String(p.phone || '').replace(/\D/g, '');     // told apart by the phone's last digits
+  return digits ? `לא ידוע ${digits.slice(-4)}` : 'לא ידוע';
 }
 
 // What an answer counts as. Works on the answer's words, so emoji and wording changes are fine.
@@ -180,7 +179,7 @@ export function sheetTabs(data, mainChat) {
       }
     }
     const rows = Object.entries(totals)
-      .map(([id, t]) => [numberOf(data, id), nameOf(data, id, chat), phoneOf(id), t.pillows, t.bag, t.took])
+      .map(([id, t]) => [rowOf(data, id), nameOf(data, id, chat), phoneOf(id), t.pillows, t.bag, t.took])
       .sort((a, b) => b[5] - a[5] || b[3] - a[3] || b[4] - a[4] || String(a[1]).localeCompare(String(b[1]), 'he'));
     return [['#', 'שם', 'מספר', 'כריות', 'תיק', 'פעמים שלקח משהו'], ...rows];
   };
@@ -191,33 +190,28 @@ export function sheetTabs(data, mainChat) {
       if (!(v.options || []).length) continue;
       const [y, m, d] = String(p.date).split('-');
       detail.push({ date: p.date, name: nameOf(data, id, p.chat),
-        row: [numberOf(data, id), `${d}.${m}.${y}`, p.chat === mainChat ? 'אימון' : 'בדיקה', nameOf(data, id, p.chat), phoneOf(id), v.options.join(' + ')] });
+        row: [rowOf(data, id), `${d}.${m}.${y}`, p.chat === mainChat ? 'אימון' : 'בדיקה', nameOf(data, id, p.chat), phoneOf(id), v.options.join(' + ')] });
     }
   }
   detail.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, 'he'));
 
-  // only the people who are in the group now: somebody who left drops off the list (what they
-  // took stays counted in the tables, under the last name typed for them)
-  const everyone = new Set(chats.flatMap(c => data.members[c] || []));
-  // Person number n is always on row n + 1 of the names tab: the names people typed sit next to
-  // the rows, so a row must never slide. Somebody who is no longer listed leaves an empty row
-  // (empty rows at the end are simply not sent).
-  const byNo = {};
-  for (const id of everyone) {
-    const q = data.people[id] || {};
-    const tag = (q.tags && (q.tags[mainChat] || Object.values(q.tags)[0])) || '';
-    const no = numberOf(data, id);
-    byNo[no] = [no, phoneOf(id), tag, ''];
+  // The names tab: the people who are in the group now, each on the row assignRows gave them.
+  // The person on row n is always on sheet line n + 1, because the names people type sit next to
+  // the lines. An unused row in the middle is sent empty; unused rows at the end are not sent.
+  const byRow = {};
+  for (const id of data.members[mainChat] || []) {
+    const row = rowOf(data, id);
+    if (row) byRow[row] = [row, phoneOf(id), '', ''];
   }
-  const last = Math.max(0, ...Object.keys(byNo).map(Number));
+  const last = Math.max(0, ...Object.keys(byRow).map(Number));
   const names = [];
-  for (let n = 1; n <= last; n++) names.push(byNo[n] || ['', '', '', '']);
+  for (let n = 1; n <= last; n++) names.push(byRow[n] || ['', '', '', '']);
 
   return {
     main: table(mainChat),
     test: table(chats.find(c => c !== mainChat)),
     detail: [['#', 'תאריך', 'סוג', 'שם', 'מספר', 'תשובה'], ...detail.map(x => x.row)],
-    names: [['מס׳', 'מספר', 'תג בקבוצה', ''], ...names],
+    names: [['מס׳', 'מספר', '', ''], ...names],
   };
 }
 
@@ -294,4 +288,39 @@ export function forgetLearnedNames(data) {
     if (p.waName != null || p.contactName != null) { delete p.waName; delete p.contactName; n++; }
   }
   return n;
+}
+
+// Gives every member of the watched group a row in the names tab, and takes the row back from
+// somebody who left. A newcomer gets the first row that nobody is on AND whose name cell in the
+// sheet is empty, so they never land next to a name somebody else typed. `namedRows` is the set
+// of rows whose name cell holds text, as just read from the sheet; when the sheet could not be
+// read (null) no old row is reused and newcomers go to the end. Returns true when rows changed.
+export function assignRows(data, mainChat, namedRows) {
+  const members = new Set(data.members[mainChat] || []);
+  if (!members.size) return false;
+  let changed = false;
+  for (const [id, p] of Object.entries(data.people)) {
+    if (members.has(id)) { if (!p.row && p.no) { p.row = p.no; changed = true; } }   // the old numbering
+    else if (p.row) { delete p.row; changed = true; }
+    if (p.no != null) { delete p.no; changed = true; }
+  }
+  const taken = new Set(Object.values(data.people).map(p => p.row).filter(Boolean));
+  data.rowSeq = Math.max(data.rowSeq || 0, data.peopleSeq || 0, ...taken);
+  for (const id of members) {
+    const p = data.people[id];
+    if (!p || p.row) continue;
+    let n = 1;
+    while (taken.has(n) || (namedRows ? namedRows.has(n) : n <= data.rowSeq)) n++;
+    p.row = n;
+    taken.add(n);
+    data.rowSeq = Math.max(data.rowSeq, n);
+    changed = true;
+  }
+  return changed;
+}
+
+// Rows of the names tab that hold a typed name although nobody is on them (the person left).
+export function leftoverRows(data, mainChat, namedRows) {
+  const taken = new Set((data.members[mainChat] || []).map(id => rowOf(data, id)).filter(Boolean));
+  return [...(namedRows || [])].filter(n => !taken.has(n)).sort((a, b) => a - b);
 }

@@ -28,7 +28,7 @@ const baileys = baileysModule.default?.default ? baileysModule.default : baileys
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
         makeCacheableSignalKeyStore, jidNormalizedUser, decryptPollVote } = baileys;
-import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests, forgetLearnedNames } from './equipment.mjs';
+import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests, forgetLearnedNames, assignRows, leftoverRows } from './equipment.mjs';
 
 // ----------------------------------------------------------------------------- settings
 const CONFIG = {
@@ -46,6 +46,7 @@ const CONFIG = {
   pollLateHours: 3,                               // a poll more than this late is not sent
   messageMaxAgeHours: 36,                         // older group messages are ignored (history, not news)
   testGroup: 'מייקי עם רישיון',                   // the workflow's test "test-group-poll" sends the poll here once
+  namesTabGid: '353289631',                       // the id of the sheet's names tab (the gid in its address)
   sheetEveryMinutes: 10,                          // the equipment table goes to the Google Sheet this often, and after every vote
 };
 
@@ -371,13 +372,14 @@ async function publishTable(tab, text) {
   return r.ok;
 }
 
-// The sheet's "שמות" tab has two columns: A = phone number, B = the name somebody typed. It can
-// be read without a login because the sheet is shared by link. Returns rows [phone, name], or null.
-async function readTypedNames() {
+// The sheet's "שמות" tab, line by line (empty lines included, so line n + 1 is row n): column A the
+// phone number, column B the name somebody typed. It can be read without a login because the
+// sheet is shared by link. Returns rows [phone, name] starting with the heading line, or null.
+async function readNamesTab() {
   const id = process.env.SHEET_ID;
   if (!id) return null;
-  const url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=0&range=A1:B1000&sheet=${encodeURIComponent('שמות')}`;
-  const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  const url = `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${CONFIG.namesTabGid}`;
+  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(30_000) });
   if (!r.ok || !(r.headers.get('content-type') || '').includes('csv')) return null;   // not shared: a login page
   return parseCsv(await r.text()).map(r => [r[0], r[1]]);
 }
@@ -506,10 +508,21 @@ async function watch() {
     if (!process.env.SHEET_TOPIC || sheetBusy || closing || !state.groupId) return;
     sheetBusy = true;
     try {
-      const seq = data.peopleSeq;
       let changed = false;
-      const typed = await readTypedNames().catch(() => null);
-      if (typed && applyTypedNames(data, typed)) changed = true;
+      const sheet = await readNamesTab().catch(() => null);
+      if (sheet && applyTypedNames(data, sheet)) changed = true;
+      // rows whose name cell holds text: a newcomer is never put on one of those
+      const named = sheet ? new Set(sheet.map((r, i) => (i > 0 && String(r[1] || '').trim() ? i : 0)).filter(Boolean)) : null;
+      if (assignRows(data, state.groupId, named)) changed = true;
+      if (named) {                               // a name left behind by somebody who left: say so once
+        const left = leftoverRows(data, state.groupId, named);
+        for (const n of left) {
+          if (data.leftoverTold[n]) continue;
+          data.leftoverTold[n] = Date.now(); changed = true;
+          tellPhone('WhatsApp watcher', `A name is left on line ${n + 1} of the names tab, but that person is no longer in the group. Delete the name so the next person who joins can take the line.`).catch(() => {});
+        }
+        for (const n of Object.keys(data.leftoverTold)) if (!left.includes(Number(n))) { delete data.leftoverTold[n]; changed = true; }
+      }
       // a tab is sent when it changed, and again every 6 hours (the address forgets after 12)
       for (const [tab, rows] of Object.entries(sheetTabs(data, state.groupId))) {
         const text = encodeTable(rows), h = sha256hex(text), last = data.published[tab];
@@ -518,7 +531,7 @@ async function watch() {
         else { if (sheetOk !== false) log('could not publish a table for the sheet'); sheetOk = false; }
       }
       if (changed && sheetOk !== true) { log('the tables for the sheet are published'); sheetOk = true; }
-      if (changed || seq !== data.peopleSeq) saveData();
+      if (changed) saveData();
     } catch (e) { if (sheetOk !== false) log('could not update the sheet:', e.name); sheetOk = false; }
     finally { sheetBusy = false; }
   };
