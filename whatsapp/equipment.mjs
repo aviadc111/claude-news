@@ -92,8 +92,6 @@ export function nameOf(data, id, chat) {
   if (typed) return typed;
   const tag = (p.tags && (p.tags[chat] || Object.values(p.tags)[0])) || '';
   if (tag.trim()) return tag.trim();
-  if ((p.contactName || '').trim()) return p.contactName.trim();
-  if ((p.waName || '').trim()) return p.waName.trim();
   return `לא ידוע ${numberOf(data, id)}`;
 }
 
@@ -198,8 +196,9 @@ export function sheetTabs(data, mainChat) {
   }
   detail.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, 'he'));
 
+  // only the people who are in the group now: somebody who left drops off the list (what they
+  // took stays counted in the tables, under the last name typed for them)
   const everyone = new Set(chats.flatMap(c => data.members[c] || []));
-  for (const votes of Object.values(data.votes)) for (const id of Object.keys(votes)) everyone.add(id);
   // Person number n is always on row n + 1 of the names tab: the names people typed sit next to
   // the rows, so a row must never slide. Somebody who is no longer listed leaves an empty row
   // (empty rows at the end are simply not sent).
@@ -208,7 +207,7 @@ export function sheetTabs(data, mainChat) {
     const q = data.people[id] || {};
     const tag = (q.tags && (q.tags[mainChat] || Object.values(q.tags)[0])) || '';
     const no = numberOf(data, id);
-    byNo[no] = [no, phoneOf(id), q.waName || q.contactName || '', tag];
+    byNo[no] = [no, phoneOf(id), tag, ''];
   }
   const last = Math.max(0, ...Object.keys(byNo).map(Number));
   const names = [];
@@ -218,7 +217,7 @@ export function sheetTabs(data, mainChat) {
     main: table(mainChat),
     test: table(chats.find(c => c !== mainChat)),
     detail: [['#', 'תאריך', 'סוג', 'שם', 'מספר', 'תשובה'], ...detail.map(x => x.row)],
-    names: [['מס׳', 'מספר', 'שם בוואטסאפ', 'תג בקבוצה'], ...names],
+    names: [['מס׳', 'מספר', 'תג בקבוצה', ''], ...names],
   };
 }
 
@@ -227,11 +226,13 @@ export function sheetTabs(data, mainChat) {
 export function applyTypedNames(data, rows) {
   const byNo = {};
   for (const [id, p] of Object.entries(data.people)) if (p.no) byNo[p.no] = id;
-  const typed = {};
+  const typed = { ...(data.names || {}) };       // people with no row in the sheet keep their name
   for (const r of rows || []) {
     const no = Number(String(r[0] ?? '').trim());
+    const id = byNo[no];
+    if (!no || !id) continue;
     const name = String(r[4] ?? '').trim();
-    if (no && byNo[no] && name) typed[byNo[no]] = name;
+    if (name) typed[id] = name; else delete typed[id];
   }
   const changed = JSON.stringify(typed) !== JSON.stringify(data.names || {});
   if (changed) data.names = typed;
@@ -280,4 +281,13 @@ export function clearTests(data, mainChat) {
     removed.people++;
   }
   return removed;
+}
+
+// Forgets the WhatsApp names and contact names that were collected. Returns how many people had one.
+export function forgetLearnedNames(data) {
+  let n = 0;
+  for (const p of Object.values(data.people)) {
+    if (p.waName != null || p.contactName != null) { delete p.waName; delete p.contactName; n++; }
+  }
+  return n;
 }

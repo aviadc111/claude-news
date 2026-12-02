@@ -28,7 +28,7 @@ const baileys = baileysModule.default?.default ? baileysModule.default : baileys
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
         makeCacheableSignalKeyStore, jidNormalizedUser, decryptPollVote } = baileys;
-import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests } from './equipment.mjs';
+import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests, forgetLearnedNames } from './equipment.mjs';
 
 // ----------------------------------------------------------------------------- settings
 const CONFIG = {
@@ -539,8 +539,8 @@ async function watch() {
       try { if (setMembers(data, chat, (await sock.groupMetadata(chat)).participants)) dataChanged(); }
       catch (e) { log('could not read a group\'s member list:', String(e.message).slice(0, 60)); }
     }
-    const me = personId(data, ...myIds());
-    if (me && !data.people[me].waName && sock.user?.name) { data.people[me].waName = sock.user.name; dataChanged(); }
+    personId(data, ...myIds());
+    if (forgetLearnedNames(data)) dataChanged();   // WhatsApp names are not kept (asked 2026-12-02)
   };
   const tagOf = (msg) => {                       // the sender's tag in this group travels with their messages
     for (const v of Object.values(unwrap(msg.message))) {
@@ -549,14 +549,13 @@ async function watch() {
     }
     return '';
   };
-  const learn = (msg) => {                       // what a person is called: their WhatsApp name and their group tag
+  const learn = (msg) => {                       // a person's tag in the group (their WhatsApp name is not kept)
     if (msg.key?.fromMe) return;
     const chat = msg.key.remoteJid;
     const id = personId(data, msg.key.participant, msg.key.participantAlt);
     if (!id) return;
     const p = data.people[id];
     let changed = false;
-    if (msg.pushName && p.waName !== msg.pushName) { p.waName = msg.pushName; changed = true; }
     const tag = tagOf(msg);
     if (tag && p.tags?.[chat] !== tag) { p.tags = { ...(p.tags || {}), [chat]: tag }; changed = true; }
     if (changed) dataChanged();
@@ -569,14 +568,11 @@ async function watch() {
       const p = data.people[id], tag = String(u.label).slice(0, 60);
       if (p.tags?.[u.groupId] !== tag) { p.tags = { ...(p.tags || {}), [u.groupId]: tag }; dataChanged(); }
     });
-    const contacts = (list) => {                 // names the user saved in their contacts, for people we already count
-      for (const c of list || []) {
-        const k = data.alias[bare(c.id) || ''];
-        if (k && c.name && data.people[k] && data.people[k].contactName !== c.name) { data.people[k].contactName = c.name; dataChanged(); }
-      }
-    };
-    s.ev.on('contacts.upsert', contacts);
-    s.ev.on('contacts.update', contacts);
+    // somebody joined, left or was removed: read the member list again, so the names tab follows
+    s.ev.on('group-participants.update', (u) => {
+      if (!trackedChats().has(u?.id)) return;
+      seedMembers().then(sheetSoon).catch(() => {});
+    });
   };
 
   const targetJid = () => CONFIG.sendTo === 'me' ? jidNormalizedUser(sock.user.id) : state.groupId;
