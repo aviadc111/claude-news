@@ -1066,6 +1066,50 @@
   .bub.add .ring { background: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--surface-2); }
   .bub.add .ring svg { width: 22px; height: 22px; color: var(--accent); }
   .bub.add .pc { color: var(--muted); }
+  /* ---- v11.3: movement (asked for on 2 Dec 2026: "build the animations now") ---------------------
+     1. A category picked in the bottom bar slides in from the side its icon is on, and its icon bounces.
+     2. Things answer the finger: a row darkens, a button shrinks a little.
+     3. Live numbers: a price that changes rolls to the new number and flashes green or red (liveScan).
+     4. Pull down to refresh: the bot's face comes up inside the circle and bobs while the app loads.
+     Inner screens already slide in from the right and close with a swipe to the right (swipeToClose). */
+  button { transition: transform .12s ease, opacity .12s ease, background-color .12s ease; }
+  button:active { transform: scale(.97); }
+  .tab:active, .bub:active, .tstrip:active, .suggest button:active, .periods button:active, .seg button:active, .kinds button:active, .ibtn:active { transform: none; }
+  .periods button:active, .seg button:active, .kinds button:active { opacity: .55; }
+  .chartsbtn:active { opacity: 1; transform: scale(.94); }
+  .iconbtn:active { opacity: 1; transform: scale(.88); }
+  .pick:active { transform: scale(.86); }
+  .tab .ico { transition: transform .12s ease; }
+  .tab:active .ico { transform: scale(.88); }
+  .srow:active, .drow[role="button"]:active, .igrow:active { background: var(--surface-2); }
+  .srow:active { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
+  .screen { box-shadow: -.5px 0 0 var(--line); }                       /* the edge of a screen that slides over the one behind it */
+  /* the open tab's icon fills in softly (its closed shapes only) */
+  .tab.active .ico svg rect, .tab.active .ico svg circle { fill: color-mix(in srgb, currentColor 24%, transparent); }
+  .live-up { animation: liveUp .9s ease-out; }
+  .live-down { animation: liveDown .9s ease-out; }
+  @keyframes liveUp { 0%, 35% { color: var(--ok); } }
+  @keyframes liveDown { 0%, 35% { color: var(--danger); } }
+  @media (prefers-reduced-motion: no-preference) {
+    main.slide-r { animation: tabInR .28s cubic-bezier(.2, .8, .2, 1) both; }
+    main.slide-l { animation: tabInL .28s cubic-bezier(.2, .8, .2, 1) both; }
+    @keyframes tabInR { from { transform: translate3d(30px, 0, 0); opacity: 0; } }
+    @keyframes tabInL { from { transform: translate3d(-30px, 0, 0); opacity: 0; } }
+    .tab .ico.bounce { animation: tabPop .46s cubic-bezier(.3, 1.3, .5, 1); }
+    @keyframes tabPop { 0% { transform: scale(1); } 30% { transform: scale(.76) translateY(1px); } 68% { transform: scale(1.16) translateY(-3px); } 100% { transform: scale(1); } }
+    #ptr.spin .pface { animation: pfaceBob .8s ease-in-out infinite; }
+    #ptr.spin .pface i { animation: pfaceBlink 1.6s infinite; }
+    @keyframes pfaceBob { 50% { transform: translateY(-2.5px); } }
+    @keyframes pfaceBlink { 0%, 44%, 56%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.15); } }
+  }
+  /* the pull-to-refresh circle: the bot's face inside the ring */
+  #ptr { width: 44px; height: 44px; overflow: hidden; background: var(--surface); }
+  #ptr > * { grid-area: 1 / 1; }
+  #ptr svg { width: 40px; height: 40px; }
+  #ptr .track, #ptr .arc { stroke-width: 1.7; }
+  #ptr .pface { width: 19px; height: 19px; border-radius: 6px; background: var(--bot); display: flex; align-items: center; justify-content: center; gap: 3.5px; }
+  #ptr .pface i { width: 3px; height: 6px; border-radius: 1.5px; background: #2a1408; transition: height .15s ease; }
+  #ptr.ready .pface i { height: 9px; }                                 /* pulled far enough: his eyes go wide */
 </style>
 </head>
 <body>
@@ -1487,7 +1531,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.2";
+  const APP_VERSION = "11.3";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2133,7 +2177,23 @@
     const newest = shown.length ? shown[0].time : 0;
     if (newest > (seen[current] || 0)) { seen[current] = newest; ls.set("cn.seen", JSON.stringify(seen)); }
   }
-  function selectTab(p) { current = p; ls.set("cn.tab", p); render(); window.scrollTo({ top: 0 }); }
+  function selectTab(p) {
+    const from = tabs.indexOf(current), to = tabs.indexOf(p), moved = p !== current;
+    current = p; ls.set("cn.tab", p); render(); window.scrollTo({ top: 0 });
+    if (moved) tabMoved(to >= from ? "slide-r" : "slide-l");
+  }
+  // v11.3: the picked category comes in from the side its icon is on, and the icon bounces. Only for a
+  // press in the bottom bar ("slide but only when i press the categoty in the bar", 28 Nov 2026).
+  function tabMoved(way) {
+    haptic();
+    if (calmMotion) return;
+    const main = document.querySelector("main"), ico = document.querySelector(".tab.active .ico");
+    main.classList.remove("slide-r", "slide-l");
+    void main.offsetWidth;                                   // so the movement starts again from the beginning
+    main.classList.add(way);
+    setTimeout(() => main.classList.remove(way), 320);
+    if (ico) ico.classList.add("bounce");                    // not "pop": that is the pop-up's own class
+  }
   // ---- an opened message: its full text and the exact time it was sent --------
   let openMsgId = null;
   function fillMsgTimes(m) {
@@ -3441,7 +3501,7 @@
   const PTR_AT = 78;                                         // how far the finger has to pull
   const ptr = document.createElement("div");
   ptr.id = "ptr"; ptr.setAttribute("aria-hidden", "true");
-  ptr.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><circle class="track" cx="12" cy="12" r="8.5"/><circle class="arc" cx="12" cy="12" r="8.5"/></svg>';
+  ptr.innerHTML = '<span class="pface"><i></i><i></i></span><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><circle class="track" cx="12" cy="12" r="8.5"/><circle class="arc" cx="12" cy="12" r="8.5"/></svg>';     // v11.3: the bot's face comes up inside the ring
   document.body.appendChild(ptr);
   let pull = null, refreshing = false;
   function pullScroller(target) {                            // what scrolls under this finger, or null where a pull means something else
@@ -3458,6 +3518,7 @@
     ptr.style.transform = `translate(-50%, ${Math.min(dist * 0.5, 58) - 30}px)`;
     ptr.style.opacity = String(Math.min(1, dist / 30));
     ptr.querySelector(".arc").style.strokeDashoffset = String(53.4 * (1 - 0.9 * part));
+    ptr.querySelector(".pface").style.transform = `translateY(${((1 - part) * 17).toFixed(1)}px)`;      // he rises as you pull
     ptr.classList.toggle("ready", part >= 1);
   }
   function ptrHide() {
@@ -3498,6 +3559,7 @@
     refreshing = true;
     ptr.classList.add("back", "spin");
     ptr.querySelector(".arc").style.strokeDashoffset = "";
+    ptr.querySelector(".pface").style.transform = "";
     ptr.style.transform = "translate(-50%, 28px)"; ptr.style.opacity = "1";
     haptic();
     const began = Date.now();
@@ -6524,6 +6586,64 @@
     try { if (registration) await registration.update(); } catch {}
     setTimeout(() => { if (!reloading) location.reload(); }, 1200);
   };
+
+  // v11.3: a small tick under the finger where something is switched (where the phone allows it)
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest(".bub, .periods button, .kinds button, .seg button, .acctabs button, .pick, .ibtn")) haptic();
+  }, true);
+
+  // v11.3: live numbers. A price or a day's change that becomes another number rolls to it and flashes
+  // green (higher) or red (lower). The numbers are found where they are shown (LIVE_SEL) after every
+  // change of the page; each is remembered by what it belongs to (its stock, its place), so a number
+  // drawn again with a new value is recognised. The first look at a number only remembers it.
+  const LIVE_SEL = [".bub .pc", ".srow .px b", ".srow .px span", "#dPrice", "#desk .khead .big", ".tstrip b"];
+  const liveLast = new Map(), liveBusy = new WeakSet();
+  let liveDue = false;
+  const liveNum = (text) => {
+    const m = String(text).replace(/,/g, "").match(/\d+(\.\d+)?/);
+    return m ? (/^\s*[-\u2212]/.test(text) ? -1 : 1) * Number(m[0]) : null;
+  };
+  function liveLike(final, v) {                              // the number v, written the way `final` is written
+    const m = String(final).match(/^(\s*)([+\-\u2212]?)([^\d]*)([\d,]*)(\.\d+)?(.*)$/);
+    if (!m) return final;
+    const parts = Math.abs(v).toFixed(m[5] ? m[5].length - 1 : 0).split(".");
+    const sign = v < 0 ? (m[2] === "\u2212" ? "\u2212" : "-") : (m[2] ? "+" : "");
+    return m[1] + sign + m[3] + Number(parts[0]).toLocaleString("en-US") + (parts[1] ? "." + parts[1] : "") + m[6];
+  }
+  function liveRoll(el, from, to, final) {
+    liveBusy.add(el);
+    el.classList.remove("live-up", "live-down");
+    void el.offsetWidth;
+    el.classList.add(to >= from ? "live-up" : "live-down");
+    const began = performance.now(), ms = 520;
+    const step = (now) => {
+      if (!el.isConnected) { liveBusy.delete(el); return; }
+      const t = Math.min(1, (now - began) / ms), e = 1 - Math.pow(1 - t, 3);
+      el.textContent = t < 1 ? liveLike(final, from + (to - from) * e) : final;
+      if (t < 1) { requestAnimationFrame(step); return; }
+      liveBusy.delete(el);
+      setTimeout(() => el.classList.remove("live-up", "live-down"), 600);
+    };
+    requestAnimationFrame(step);
+  }
+  function liveScan() {
+    liveDue = false;
+    try {
+      for (let k = 0; k < LIVE_SEL.length; k++) for (const el of document.querySelectorAll(LIVE_SEL[k])) {
+        if (liveBusy.has(el)) continue;
+        const text = el.textContent, v = liveNum(text);
+        if (v === null) continue;
+        const row = el.closest("[data-t], [data-row]"), scr = el.closest(".screen");
+        const whose = row ? (row.dataset.t || row.dataset.row) : scr && scr.id === "detail" ? (dStock ? dStock.ticker : "") : scr && scr.id === "desk" ? (kTicker || "") : "";
+        const key = k + "|" + whose + "|" + Array.prototype.indexOf.call(el.parentNode.children, el);
+        const was = liveLast.get(key);
+        liveLast.set(key, v);
+        if (was !== undefined && was !== v && !calmMotion && !document.hidden && !el.closest("[hidden]")) liveRoll(el, was, v, text);
+      }
+    } catch {}
+  }
+  new MutationObserver(() => { if (!liveDue) { liveDue = true; requestAnimationFrame(liveScan); } })
+    .observe(document.body, { childList: true, subtree: true, characterData: true });
 
   // v11: the (i) next to a short help line opens and closes the longer text after it
   document.addEventListener("click", (e) => {
