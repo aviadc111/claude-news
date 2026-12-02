@@ -1158,7 +1158,7 @@
   .msg { touch-action: pan-y; }
   .msg .title { font-weight: 500; color: color-mix(in srgb, var(--fg) 74%, var(--muted)); }
   .msg.new .title { font-weight: 700; color: var(--fg); }
-  .msg.new::before { content: ""; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); pointer-events: none; }      /* v11.9: a red dot in the row's top right corner (it was a dot in the kind's colour before the title) */
+  .msg.new::before { content: ""; position: absolute; z-index: 2; top: -4px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); pointer-events: none; }      /* v11.9: a red dot at the row's top right corner (it was a dot in the kind's colour before the title); v11.10: bigger, and a little out of the box like the badges of the bottom bar and the notes button */
   .feed { position: relative; }
   .msg.swiping { z-index: 1; }
   .msg.swiping, .msg.swiping:active { background: var(--surface); }
@@ -1601,7 +1601,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.9";
+  const APP_VERSION = "11.10";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
