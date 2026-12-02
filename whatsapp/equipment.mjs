@@ -221,17 +221,21 @@ export function sheetTabs(data, mainChat) {
   };
 }
 
-// The names the user typed in column E of the "שמות" tab. `rows` is that tab read back
-// (A = the person's number, E = the typed name). Returns true when something changed.
+// The names people typed in the sheet's "שמות" tab. `rows` is that tab read back: column A the
+// phone number as the sheet shows it, column B the typed name. A person is matched by their phone
+// number. Somebody with no row in the sheet (they left the group) keeps the last name typed for
+// them. Returns true when something changed.
 export function applyTypedNames(data, rows) {
-  const byNo = {};
-  for (const [id, p] of Object.entries(data.people)) if (p.no) byNo[p.no] = id;
-  const typed = { ...(data.names || {}) };       // people with no row in the sheet keep their name
+  const byPhone = {};
+  for (const [id, p] of Object.entries(data.people)) {
+    const t = phoneText(p.phone);
+    if (t) byPhone[t] = id;
+  }
+  const typed = { ...(data.names || {}) };
   for (const r of rows || []) {
-    const no = Number(String(r[0] ?? '').trim());
-    const id = byNo[no];
-    if (!no || !id) continue;
-    const name = String(r[4] ?? '').trim();
+    const id = byPhone[String(r[0] ?? '').trim()];
+    if (!id) continue;
+    const name = String(r[1] ?? '').trim();
     if (name) typed[id] = name; else delete typed[id];
   }
   const changed = JSON.stringify(typed) !== JSON.stringify(data.names || {});
