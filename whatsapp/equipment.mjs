@@ -200,11 +200,19 @@ export function sheetTabs(data, mainChat) {
 
   const everyone = new Set(chats.flatMap(c => data.members[c] || []));
   for (const votes of Object.values(data.votes)) for (const id of Object.keys(votes)) everyone.add(id);
-  const names = [...everyone].map(id => {
+  // Person number n is always on row n + 1 of the names tab: the names people typed sit next to
+  // the rows, so a row must never slide. Somebody who is no longer listed leaves an empty row
+  // (empty rows at the end are simply not sent).
+  const byNo = {};
+  for (const id of everyone) {
     const q = data.people[id] || {};
     const tag = (q.tags && (q.tags[mainChat] || Object.values(q.tags)[0])) || '';
-    return [numberOf(data, id), phoneOf(id), q.waName || q.contactName || '', tag];
-  }).sort((a, b) => a[0] - b[0]);
+    const no = numberOf(data, id);
+    byNo[no] = [no, phoneOf(id), q.waName || q.contactName || '', tag];
+  }
+  const last = Math.max(0, ...Object.keys(byNo).map(Number));
+  const names = [];
+  for (let n = 1; n <= last; n++) names.push(byNo[n] || ['', '', '', '']);
 
   return {
     main: table(mainChat),
@@ -246,4 +254,30 @@ export function parseCsv(text) {               // enough for Google's CSV export
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
   return rows;
+}
+
+// Takes every test out of the records: the polls sent to a group other than the watched one,
+// the votes on them, those groups' member lists, and the people who are left in no list and
+// have no vote (their phone numbers and names go too). Returns what was removed.
+export function clearTests(data, mainChat) {
+  const removed = { polls: 0, votes: 0, people: 0 };
+  for (const [pollId, p] of Object.entries(data.polls)) {
+    if (!p.test && p.chat === mainChat) continue;
+    removed.votes += Object.keys(data.votes[pollId] || {}).length;
+    delete data.votes[pollId];
+    delete data.polls[pollId];
+    removed.polls++;
+  }
+  for (const chat of Object.keys(data.members)) if (chat !== mainChat) delete data.members[chat];
+  const keep = new Set(data.members[mainChat] || []);
+  if (!keep.size) return removed;               // the watched group's list is not known: remove nobody
+  for (const votes of Object.values(data.votes)) for (const id of Object.keys(votes)) keep.add(id);
+  for (const id of Object.keys(data.people)) {
+    if (keep.has(id)) continue;
+    delete data.people[id];
+    delete data.names[id];
+    for (const [k, v] of Object.entries(data.alias)) if (v === id) delete data.alias[k];
+    removed.people++;
+  }
+  return removed;
 }

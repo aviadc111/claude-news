@@ -28,7 +28,7 @@ const baileys = baileysModule.default?.default ? baileysModule.default : baileys
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
         makeCacheableSignalKeyStore, jidNormalizedUser, decryptPollVote } = baileys;
-import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv } from './equipment.mjs';
+import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests } from './equipment.mjs';
 
 // ----------------------------------------------------------------------------- settings
 const CONFIG = {
@@ -780,6 +780,15 @@ async function watch() {
             tellPhone('WhatsApp watcher', 'Test: the poll was sent to the test group. Votes on it are counted in the sheet.').catch(() => {});
           }
         } catch (e) { log('test send failed:', e.message); }
+      }
+      // TEST_SEND=clear-tests: once, take every test out of the records (test polls, their votes,
+      // the test group's people), so the sheet shows the watched group only.
+      if (process.env.TEST_SEND === 'clear-tests' && !testSent && state.groupId) {
+        testSent = true;
+        const r = clearTests(data, state.groupId);
+        log(`tests cleared: ${r.polls} polls, ${r.votes} votes, ${r.people} people`);
+        dataChanged();
+        tellPhone('WhatsApp watcher', `Tests cleared from the sheet: ${r.polls} test polls and their ${r.votes} votes.`).catch(() => {});
       }
       await seedMembers();
       sheetSoon();

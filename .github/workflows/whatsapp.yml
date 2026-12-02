@@ -15,10 +15,10 @@ on:
         default: watch
         options: [watch, login-qr, login]
       test:
-        description: "own-chat: send the reminder and the poll once to your own WhatsApp chat. test-group-poll: send the poll once to the test group and count its votes in the sheet. The watched group gets nothing from either"
+        description: "own-chat: send the reminder and the poll once to your own WhatsApp chat. test-group-poll: send the poll once to the test group and count its votes in the sheet. The watched group gets nothing from either. clear-tests: remove every test poll, its votes and the test group's people from the sheet"
         type: choice
         default: none
-        options: [none, own-chat, test-group-poll]
+        options: [none, own-chat, test-group-poll, clear-tests]
 
 permissions:
   contents: write
@@ -59,7 +59,7 @@ jobs:
       - name: Watch the group (or pair with the phone)
         env:
           MODE: ${{ inputs.mode || 'watch' }}
-          TEST_SEND: ${{ inputs.test == 'own-chat' && 'me' || inputs.test == 'test-group-poll' && 'test-group' || '' }}
+          TEST_SEND: ${{ inputs.test == 'own-chat' && 'me' || inputs.test == 'test-group-poll' && 'test-group' || inputs.test == 'clear-tests' && 'clear-tests' || '' }}
           SHEET_TOPIC: ${{ secrets.SHEET_TOPIC }}            # private address the Google Sheet pulls the equipment table from
           SHEET_ID: ${{ secrets.SHEET_ID }}                  # the sheet itself, to read the names typed in its "שמות" tab
           WA_AUTH_KEY: ${{ secrets.WA_AUTH_KEY }}            # encrypts the WhatsApp login kept in the state branch
