@@ -1601,7 +1601,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.7";
+  const APP_VERSION = "11.8";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2407,6 +2407,7 @@
     if (document.hidden) return;
     renderMarket();
     pingsSweep().then(pingsLoad).then(renderPingBar).catch(() => {});      // a question answered at the computer goes; the minutes a long ping has left
+    liveWatch();                                             // (v11.8: and the live listening is there when it should be)
     if ([...messages.values()].some(expired)) { render(); }
     else document.querySelectorAll("#feed [data-ago]").forEach((el) => { const t = fmtAgo(Number(el.dataset.ago)); if (el.textContent !== t) el.textContent = t; });
     if (openMsgId) { const m = messages.get(openMsgId); if (m) fillMsgTimes(m); else closeMsg(); }
@@ -3010,7 +3011,7 @@
   // v8.9: an amber dot on the Chat button while Claude in the Phone chat waits for your answer (asked for on
   // 28 Nov 2026, in place of the notification "Claude phone needs your answer"). A question older than 12 hours
   // no longer counts.
-  function chatDot() { $("chatBtn").classList.toggle("needs", chatStat.s === "ask" && Date.now() - (chatStat.t || 0) < 12 * 3600000); botSync(); }
+  function chatDot() { $("chatBtn").classList.toggle("needs", chatStat.s === "ask" && Date.now() - (chatStat.t || 0) < 12 * 3600000); botSync(); liveWatch(); }
   // The chat screen is closed, so nothing listens to the chat. To know that Claude asked meanwhile, the app
   // reads what came on the chat's channel since the chat was last open (when the app starts, when it comes to
   // the front, and once a minute while it is open) and goes by the last thing there. Nothing is marked as
@@ -3027,6 +3028,7 @@
       let seen = []; try { seen = JSON.parse(ls.get("cn.asksSeen", "[]")) || []; } catch { seen = []; }
       if (seen.includes(a.id)) return;
       seen.push(a.id); ls.set("cn.asksSeen", JSON.stringify(seen.slice(-40)));
+      if (await askOver(a.id, Number(d.time) || Date.now())) return;      // v11.8: answered at the computer before it got here: no card, and the bot does not wave
       const list = await pingsLoad();
       if (list.some((p) => askOf(p) && p.ask.id === a.id)) return;        // its notification brought it already
       const opts = Array.isArray(a.options) ? a.options.filter((o) => typeof o === "string").slice(0, 4) : [];
@@ -3496,7 +3498,7 @@
   BOT.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); botPress(); } });
   ["touchstart", "touchmove", "touchend"].forEach((n) => BOT.addEventListener(n, (e) => e.stopPropagation(), { passive: true }));     // a swipe on him is his, not the page's
   aliveReady = true;
-  new MutationObserver(botSync).observe($("chat"), { attributes: true, attributeFilter: ["hidden"] });
+  new MutationObserver(() => { botSync(); liveWatch(); }).observe($("chat"), { attributes: true, attributeFilter: ["hidden"] });
   window.addEventListener("resize", () => { botPlace(); });
   botPlace(); botSync();
   setInterval(botWalk, 1000);
@@ -3883,6 +3885,7 @@
     const bar = $("pingBar"), long = pingBarList.filter((p) => !askOf(p) && pingLong(p) && !p.answered).sort((a, b) => b.time - a.time);
     const waiting = pingBarList.filter((p) => askOf(p) && !p.answered).length;
     if (waiting !== pingAskCount) { pingAskCount = waiting; botSync(); }
+    liveWatch();                                             // v11.8: a question waits: listen for "answered at the computer"
     if (!$("chat").hidden) renderChat();
     bar.hidden = !long.length || current !== "Claude News";    // only in the Claude News category (asked for on 28 Nov 2026); the pings wait all the same
     if (bar.hidden) return;
@@ -3899,6 +3902,46 @@
   // answer from a phone). The app looks there for the questions it still holds: when it comes to the front,
   // before it shows a ping, and every 15 seconds while it is open. The notification on the lock screen
   // cannot be taken back this way; it goes when the app is next opened.
+  // v11.8 (2 Dec 2026), the user: "when i answer a question. it takes the phone chat for me to get in it to
+  // cancel the animation". A question that was answered at the computer left the phone only at the next look
+  // (every 15 seconds; the Phone chat's own state once a minute), and the bot waved meanwhile. While
+  // something waits for an answer the app now listens live: to the answers channel while a question of
+  // another chat waits (the computer's "closed" takes it off at once), and to the chat's channel while the
+  // bot waves for the Phone chat itself and the chat screen is closed. One connection for both; it is closed
+  // when nothing waits or the app is left. The looks every 15 seconds and every minute stay, for a
+  // connection that dropped. (`var` and no starting value: liveWatch may be called before this line has run.)
+  var liveEs, liveKey;
+  const liveWait = async (busy) => { for (let i = 0; i < 16 && busy(); i++) await new Promise((r) => setTimeout(r, 250)); };
+  async function liveLook(topic) {                           // something came on a channel: look now (after a look that is already under way)
+    try {
+      if (/-answers$/.test(topic)) { await liveWait(() => pingsSweeping); await pingsSweep(); renderPingBar(await pingsLoad()); }
+      else { await liveWait(() => chatPeeking); await chatPeek(); }
+    } catch {}
+  }
+  function liveWatch() {
+    const asks = (pingBarList || []).some((q) => (askOf(q) || typeof q.q === "string") && !q.answered);
+    const chatAsks = $("chat").hidden && (chatStat.s === "ask" || chatStat.s === "ok" || chatStat.s === "pcask") && Date.now() - (chatStat.t || 0) < 12 * 3600000;
+    const topics = document.hidden || !C.topic || !C.ntfy || !window.EventSource ? [] : [asks && C.topic + "-answers", chatAsks && C.topic + "-chat"].filter(Boolean);
+    const key = topics.join(",");
+    if (liveEs && liveEs.readyState === 2) { liveEs = null; liveKey = ""; }      // it gave up: a new one
+    if (key === (liveKey || "")) return;
+    if (liveEs) { try { liveEs.close(); } catch {} liveEs = null; }
+    liveKey = key;
+    if (!key) return;
+    let es;
+    try { es = liveEs = new EventSource(`${C.ntfy}/${key}/sse`); } catch { liveEs = null; liveKey = ""; return; }
+    es.onopen = () => { if (liveEs === es) topics.forEach(liveLook); };      // what came between the last look and this connection
+    es.onmessage = (e) => { if (liveEs !== es) return; try { const m = JSON.parse(e.data); if (m && typeof m.topic === "string") liveLook(m.topic); } catch {} };
+  }
+  document.addEventListener("visibilitychange", liveWatch);
+  // Did the computer already close this question (it was answered there), or take an answer to it?
+  async function askOver(id, time) {
+    try {
+      const text = await (await fetch(`${C.ntfy}/${C.topic}-answers/json?poll=1&since=${Math.floor(time / 1000) - 60}`, { cache: "no-store" })).text();
+      for (const line of text.split("\n")) { try { const d = JSON.parse(JSON.parse(line).message); if (d && d.id === id && (d.closed || d.ack)) return true; } catch {} }
+    } catch {}
+    return false;
+  }
   let pingsSweeping = false;
   async function pingsSweep() {
     if (pingsSweeping || document.hidden || !C.topic) return;
