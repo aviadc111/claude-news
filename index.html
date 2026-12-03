@@ -1625,7 +1625,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.14";
+  const APP_VERSION = "11.15";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -5192,13 +5192,32 @@
   // left third the one before. After the last stock the page closes, as stories do; before the first
   // nothing happens. A tap on a button does its own thing. On the chart only a short tap counts (a
   // finger that stays or slides still reads a date), and not while a line is being placed.
-  const STORY_SIDE = 0.3, STORY_TAP = 350;
-  let storyDown = 0;
+  const STORY_SIDE = 0.3, STORY_TAP = 350, STORY_MS = 380;
+  let storyDown = 0, storyGhost = null, storyAnim = null;
+  // v11.15 (the user, right after v11.14: "but the swiping should have a medium time swipe animation"):
+  // the step is a swipe. A copy of the page as it was (its chart is copied as a picture) slides out to
+  // one side while the page, already showing the other stock, slides in from the other side, both in
+  // STORY_MS. The copy comes after the page in the document, so everything that looks a part up by
+  // its name finds the real one. A new step while one is still sliding ends that one at once.
+  function storyClear() {
+    if (storyGhost) { storyGhost.remove(); storyGhost = null; }
+    if (storyAnim) { const a = storyAnim; storyAnim = null; try { a.cancel(); } catch {} }
+  }
+  function storyGhostOf(scr) {
+    const ghost = scr.cloneNode(true);
+    ghost.classList.remove("popin"); ghost.style.animation = "none"; ghost.setAttribute("aria-hidden", "true");
+    ghost.addEventListener("click", (e) => { e.stopPropagation(); if (dStory && !placing) storySide(e.clientX); });      // a fast next tap lands on the copy: it counts (and does not fall through to the page behind)
+    const from = scr.querySelectorAll("canvas"), to = ghost.querySelectorAll("canvas");
+    from.forEach((c, k) => { try { to[k].width = c.width; to[k].height = c.height; to[k].getContext("2d").drawImage(c, 0, 0); } catch {} });
+    scr.after(ghost);
+    ghost.scrollTop = scr.scrollTop;
+    return ghost;
+  }
   function storyStep(dir) {
     const row = $("bubbles"), order = [...row.querySelectorAll(".bub[data-t]")].map((b) => b.dataset.t);
     const i = dStock ? order.indexOf(dStock.ticker) : -1, j = i + dir;
     if (i < 0 || j < 0) return;
-    if (j >= order.length) { const back = document.querySelector('[data-close="detail"]'); if (back && back.onclick) back.onclick(); return; }
+    if (j >= order.length) { storyClear(); const back = document.querySelector('[data-close="detail"]'); if (back && back.onclick) back.onclick(); return; }
     const next = listStock(order[j]), scr = $("detail");
     if (!next || !stocks) return;
     const b = row.querySelector(`.bub[data-t="${CSS.escape(order[j])}"]`), ring = b && b.querySelector(".ring");
@@ -5207,17 +5226,28 @@
       const r = ring.getBoundingClientRect();
       if (r.width) { scr.style.setProperty("--px", Math.round(r.left + r.width / 2) + "px"); scr.style.setProperty("--py", Math.round(r.top + r.height / 2) + "px"); }
     }
+    storyClear();
+    const ghost = !calmMotion && scr.animate ? storyGhostOf(scr) : null;
     haptic();
     openDetail(next, stocks.rules, "story");
-    if (!calmMotion) [...scr.children].forEach((el) => { if (el.animate && !el.hidden) el.animate([{ opacity: 0.25, transform: `translateX(${dir * 26}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "cubic-bezier(.2, .8, .2, 1)" }); });
+    if (!ghost) return;
+    storyGhost = ghost;
+    const how = { duration: STORY_MS, easing: "cubic-bezier(.4, 0, .2, 1)" };
+    ghost.animate([{ transform: "none" }, { transform: `translateX(${-dir * 100}%)` }], Object.assign({ fill: "forwards" }, how));
+    const a = storyAnim = scr.animate([{ transform: `translateX(${dir * 100}%)` }, { transform: "none" }], how);
+    a.onfinish = () => { if (storyAnim === a) storyClear(); };
+    setTimeout(() => { if (storyAnim === a) storyClear(); }, STORY_MS + 150);      // should the end of the movement not be told
+  }
+  function storySide(clientX) {
+    const x = clientX / window.innerWidth;
+    if (x < STORY_SIDE) storyStep(-1); else if (x > 1 - STORY_SIDE) storyStep(1);
   }
   $("detail").addEventListener("pointerdown", () => { storyDown = Date.now(); }, true);
   $("detail").addEventListener("click", (e) => {
     if (!dStory || placing || !e.target.closest) return;
     if (e.target.closest("button, a, input, select, textarea, label, [role=button]")) return;
     if (e.target.closest("canvas") && Date.now() - storyDown > STORY_TAP) return;
-    const x = e.clientX / window.innerWidth;
-    if (x < STORY_SIDE) storyStep(-1); else if (x > 1 - STORY_SIDE) storyStep(1);
+    storySide(e.clientX);
   });
   $("todayStrip").onclick = () => { if (demo) openDemo(); };
   // v11.4: the Add story. "when i press the add button use the poping animation and just show a text box in
