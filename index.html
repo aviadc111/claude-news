@@ -1625,7 +1625,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.16";
+  const APP_VERSION = "11.17";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -3238,6 +3238,24 @@
     list.scrollTop = list.scrollHeight;
   }
   function chatStop() { if (chatStream) { try { chatStream.close(); } catch {} chatStream = null; } }
+  // v11.17: a note that Claude puts into My notes. The user, 3 Dec 2026: "when you tell me that something
+  // is wating at the pc you should add it to my notes". The computer sends it locked on the chat's channel
+  // (phone_chat.add_note) and sends it again each time this screen opens, until the app says "note-got"
+  // with the note's id. An id that was taken once is not added a second time (cn.noteGot), also not after
+  // the note was deleted here.
+  function noteIn(d) {
+    const id = String(d.id || "").slice(0, 40), text = String(d.text || "").trim().slice(0, 2000);
+    if (!id || !text) return;
+    let got = [];
+    try { got = JSON.parse(ls.get("cn.noteGot", "[]")); if (!Array.isArray(got)) got = []; } catch { got = []; }
+    if (!got.includes(id)) {
+      notes.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, time: Date.now() });
+      saveNotes(); renderNotes();
+      got.push(id); ls.set("cn.noteGot", JSON.stringify(got.slice(-60)));
+      toast("Claude added a note to My notes");
+    }
+    if (C.topic) fetch(`${C.ntfy}/${C.topic}-commands`, { method: "POST", headers: { "Title": "note-got" }, body: JSON.stringify({ type: "note-got", id, time: Date.now() }) }).catch(() => {});
+  }
   function chatListen(key) {                                 // Claude's answers, as they come
     chatStop();
     const es = chatStream = new EventSource(`${C.ntfy}/${C.topic}-chat/sse?since=${encodeURIComponent(ls.get("cn.chatSince", "") || "12h")}`);
@@ -3255,6 +3273,7 @@
         }
         return;
       }
+      if (d && d.from === "status" && d.kind === "note") { noteIn(d); return; }      // not a message: a note of Claude's for My notes (v11.17)
       if (d && d.from === "status") {                         // not a message: what Claude is doing now
         if (CHAT_STAT[d.state] && chatStatFits(d.state, m.time)) {
           // v11.16: while Claude works, the computer says every few seconds what it is doing (one of a few fixed
