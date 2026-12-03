@@ -1625,7 +1625,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.15";
+  const APP_VERSION = "11.16";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -3205,7 +3205,7 @@
         + (last ? `<div class="ctime ${mine}">${noteClock(m.time)}${m.pc ? " · on the computer" : ""}${m.edited ? " · changed" : ""}</div>` : "");
     }).join("") + (!chatThinking ? "" : chatStat.s === "ok" || chatStat.s === "pcask"
       ? `<div class="cmsg claude turn typing needs" role="status">${chatStat.s === "ok" ? "Waiting for your OK on the computer" : "Waiting for your answer on the computer"}${chatStat.what ? `<small>${esc(chatStat.what)}</small>` : ""}</div>`
-      : `<div class="cmsg claude turn typing" role="status"><span>Working on that</span>${DOTS}</div>`);
+      : `<div class="cmsg claude turn typing" role="status"><span>${esc(chatStat.what || "Working on that")}</span>${DOTS}</div>`);      // v11.16: what Claude is doing, when the computer says it ("Thinking", "Writing code", ...)
     list.querySelectorAll(".cmsg.me[data-mid]").forEach((el) => onHold(el, () => openMsgMenu(el.dataset.mid, el)));      // press and hold your own message
     list.querySelectorAll("[data-nback]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); noteBack(b.dataset.nback); }; });
     // Claude's last message asks something: its choices are buttons, and a press sends that choice as your message.
@@ -3256,7 +3256,14 @@
         return;
       }
       if (d && d.from === "status") {                         // not a message: what Claude is doing now
-        if (CHAT_STAT[d.state] && chatStatFits(d.state, m.time)) { chatStatSet(d.state, String(d.what || "").slice(0, 200)); renderChat(); }
+        if (CHAT_STAT[d.state] && chatStatFits(d.state, m.time)) {
+          // v11.16: while Claude works, the computer says every few seconds what it is doing (one of a few fixed
+          // words, see chats_status.py). Only the words in the bubble change then: the list is not built again.
+          const was = chatStat.s, what = String(d.what || "").slice(0, 200);
+          chatStatSet(d.state, what);
+          const tip = was === "working" && d.state === "working" ? $("chatList").querySelector(".cmsg.typing:not(.needs) > span") : null;
+          if (tip) tip.textContent = what || "Working on that"; else renderChat();
+        }
         return;
       }
       // v11.12: "share" is a video link you sent with "Claude News" in the iPhone's share menu (a shortcut posts it
@@ -3346,7 +3353,7 @@
     // last word here is the user's own and less than half an hour old) it says "Working on that".
     const lastOne = chatLog[chatLog.length - 1];
     chatHello = { busy: state === "busy", at: chatHelloAt };
-    if (state === "busy") chatStatSet(chatStat.s === "ok" || chatStat.s === "pcask" ? chatStat.s : "working", chatStat.what);      // (a question older than 12 hours no longer counts)
+    if (state === "busy") chatStatSet(chatStat.s === "ok" || chatStat.s === "pcask" ? chatStat.s : "working", chatStat.s === "working" && Date.now() - (chatStat.t || 0) > 60000 ? "" : chatStat.what);      // (v11.16: an old "what it is doing" is not shown again)      // (a question older than 12 hours no longer counts)
     else if (lastOne && lastOne.who === "me" && Date.now() - lastOne.time < 30 * 60000) chatStatSet("working");
     else chatStatSet(lastOne && lastOne.who !== "me" && (lastOne.ask || (lastOne.opts || []).length) && Date.now() - lastOne.time < 12 * 3600000 ? "ask" : "free", "", lastOne ? lastOne.time : 0);
     chatShow("ready"); renderChat(); chatListen(key);
