@@ -6,7 +6,7 @@
 <title>Claude News</title>
 <meta name="description" content="Messages and alerts from your projects, pushed to your phone.">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#121214">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1173,6 +1173,29 @@
   .undobar[hidden] { display: none; }
   .undobar button { background: none; color: var(--accent); padding: 5px 11px; font-weight: 700; }
   @media (prefers-reduced-motion: no-preference) { .undobar { animation: undoIn .22s ease-out; } @keyframes undoIn { from { transform: translate(-50%, 16px); opacity: 0; } } }
+  /* ===== v11.13 (3 Dec 2026): the dark look by five rules =====
+     The user shared a reel with five rules for a dark mode (through "Claude News" in the share menu) and
+     said to do all of them:
+       1. dark grey instead of pure black;      2. lighter surfaces instead of shadows;
+       3. softer off-white text;                4. a less strong brand colour;
+       5. enough contrast to read.
+     Only the dark look changes: these are plain :root values, and the light look's own rules are stronger. */
+  :root { --bg: #121214; --surface: #1e1e21; --surface-2: #2b2b2f; --line: #333338; --press: #3b3b40; --tabbar: rgba(18, 18, 20, .8);      /* 1: a dark grey page, and every surface one step lighter than what is under it */
+          --fg: #ececf1; --muted: #9a9aa1;                 /* 3: off-white words. 5: the grey words are 5 to 1 even on the lightest surface (they were 4.3 to 1) */
+          --accent: #e4b258; --accent-ink: #16130c; --bot: #d8845a;      /* 4: the amber and the bot's orange, about a quarter less strong */
+          --shadow-on: 0;                                  /* 2: no drop shadows in the dark; what is lifted has a hair line around it */
+          --on-violet: #16130c; --on-danger: #16130c; --badge: #d6372c; --bot-sat: .78; }      /* 5: white words on the violet were 2.7 to 1 and on the red 3.4 to 1 */
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --shadow-on: 1; --on-violet: #fff; --on-danger: #fff; --badge: var(--danger); --bot-sat: 1; } }
+  :root[data-theme="light"] { --shadow-on: 1; --on-violet: #fff; --on-danger: #fff; --badge: var(--danger); --bot-sat: 1; }
+  #bot .bcb > i { filter: saturate(var(--bot-sat)); }      /* 4: the bot himself, like his face in the top bar (his colours are set in the script; each side is softened by itself, so he stays a box) */
+  .ngroup.lifted .noterow { box-shadow: 0 0 0 calc(1px - 1px * var(--shadow-on)) var(--line), 0 16px 34px rgba(0, 0, 0, calc(.5 * var(--shadow-on))); }
+  .popmenu .notebox, .popmenu .pingbox { box-shadow: 0 0 0 calc(1px - 1px * var(--shadow-on)) var(--line), 0 24px 60px rgba(0, 0, 0, calc(.5 * var(--shadow-on))); }
+  .poplift.cmsglift > .cmsg { box-shadow: 0 18px 44px rgba(0, 0, 0, calc(.5 * var(--shadow-on))); }
+  #ptr, #cover .wheel { box-shadow: 0 0 0 calc(1px - 1px * var(--shadow-on)) var(--line), 0 6px 18px rgba(0, 0, 0, calc(.4 * var(--shadow-on))); }
+  .undobar { box-shadow: 0 0 0 calc(1px - 1px * var(--shadow-on)) var(--line), 0 8px 24px rgba(0, 0, 0, calc(.5 * var(--shadow-on))); }
+  .askbox .chip, .ktools .kline { color: var(--on-violet); }
+  .ktools .ksell { color: var(--on-danger); }
+  .tab .badge, .chartsbtn .nbadge, .msg.new::before { background: var(--badge); }
 </style>
 </head>
 <body>
@@ -1602,7 +1625,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.12";
+  const APP_VERSION = "11.13";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -6326,7 +6349,7 @@
     // the price now
     const nowCol = s.day_pct >= 0 ? themeColour("--ok") : themeColour("--danger");
     level(s.price, nowCol, [2, 3]);
-    tag(s.price, nowCol, s.day_pct >= 0 ? "#052e16" : "#fff");
+    tag(s.price, nowCol, s.day_pct >= 0 ? "#052e16" : themeColour("--on-danger") || "#fff");      // v11.13: words that can be read on the red
     // B and S: where the account bought and sold
     let marked = false;
     if (acct && Array.isArray(acct.trades)) {
@@ -6346,12 +6369,12 @@
         const x = g.X(b);
         if (kReveal < 1 && x > g.padL + (g.w - g.padL - g.padR) * kReveal) continue;
         if (m.buy) badge(x, g.Y(bars[b].l) + 11, "B", themeColour("--ok"), "#052e16");
-        if (m.sell) badge(x, g.Y(bars[b].h) - 11, "S", themeColour("--danger"), "#fff");
+        if (m.sell) badge(x, g.Y(bars[b].h) - 11, "S", themeColour("--danger"), themeColour("--on-danger") || "#fff");
         marked = true;
       }
     }
     // the finger: a line at its height with the price there; while a line is placed, that line's price
-    if (kPlacing && kPrice != null) tag(kPrice, themeColour("--violet"), "#fff");
+    if (kPlacing && kPrice != null) tag(kPrice, themeColour("--violet"), themeColour("--on-violet") || "#fff");
     else if (kCross && kCross.y != null) {
       const price = g.yToPrice(kCross.y);
       level(price, fg, [3, 4]); tag(price, fg, bg);
