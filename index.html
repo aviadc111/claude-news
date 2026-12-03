@@ -1625,7 +1625,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.13";
+  const APP_VERSION = "11.14";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -4469,6 +4469,7 @@
     renderLines(s);
   }
   function openDetail(s, rules, from) {
+    dStory = from === "story";                               // v11.14: opened from a story: a tap on a side goes to the next or the one before
     dStock = s; dPeriod = rules.longterm_years; dFrom = ["demo", "claude", "charts", "charts2"].includes(from) ? from : "board";
     $("dName").textContent = s.name; $("dTicker").textContent = s.ticker + " · as of " + s.as_of;
     $("dPrice").textContent = money(s.price);
@@ -4489,7 +4490,7 @@
     renderDetailExtras(s);
     requestAnimationFrame(animateChart);
   }
-  let dGeom = null, dSeries = [], dReveal = 1, chartAnim = 0, dFrom = "board", dBars = null;
+  let dGeom = null, dSeries = [], dReveal = 1, chartAnim = 0, dFrom = "board", dBars = null, dStory = false;
   let placing = false, placePrice = null;                    // a line is being placed on the chart with a finger
   // Your lines (and the one being placed) across a chart: a price level, drawn as a dashed line with its label.
   function drawLevels(ctx, opt, g) {
@@ -5183,7 +5184,40 @@
     if (b.dataset.add) { addPopOpen(ring); return; }
     if (b.dataset.wait) { popFrom(ring, "board"); openBoard(); return; }      // not ready yet: the list shows where it stands
     const s = listStock(b.dataset.t);
-    if (s && stocks) { popFrom(ring, "detail"); openDetail(s, stocks.rules); }      // v11.4: the page grows out of the bubble
+    if (s && stocks) { popFrom(ring, "detail"); openDetail(s, stocks.rules, "story"); }      // v11.4: the page grows out of the bubble
+  });
+  // v11.14: stories. The user's note (3 Dec 2026, in Hebrew): when I open a story and press one of the
+  // sides, it should move between the stocks like stories on Instagram. A stock's page that was opened
+  // from its story: a tap on the right third of the screen opens the next stock of the row, a tap on the
+  // left third the one before. After the last stock the page closes, as stories do; before the first
+  // nothing happens. A tap on a button does its own thing. On the chart only a short tap counts (a
+  // finger that stays or slides still reads a date), and not while a line is being placed.
+  const STORY_SIDE = 0.3, STORY_TAP = 350;
+  let storyDown = 0;
+  function storyStep(dir) {
+    const row = $("bubbles"), order = [...row.querySelectorAll(".bub[data-t]")].map((b) => b.dataset.t);
+    const i = dStock ? order.indexOf(dStock.ticker) : -1, j = i + dir;
+    if (i < 0 || j < 0) return;
+    if (j >= order.length) { const back = document.querySelector('[data-close="detail"]'); if (back && back.onclick) back.onclick(); return; }
+    const next = listStock(order[j]), scr = $("detail");
+    if (!next || !stocks) return;
+    const b = row.querySelector(`.bub[data-t="${CSS.escape(order[j])}"]`), ring = b && b.querySelector(".ring");
+    if (b) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;      // the row follows, behind the page
+    if (ring && scr.classList.contains("popin")) {           // closing shrinks the page back into this stock's story
+      const r = ring.getBoundingClientRect();
+      if (r.width) { scr.style.setProperty("--px", Math.round(r.left + r.width / 2) + "px"); scr.style.setProperty("--py", Math.round(r.top + r.height / 2) + "px"); }
+    }
+    haptic();
+    openDetail(next, stocks.rules, "story");
+    if (!calmMotion) [...scr.children].forEach((el) => { if (el.animate && !el.hidden) el.animate([{ opacity: 0.25, transform: `translateX(${dir * 26}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "cubic-bezier(.2, .8, .2, 1)" }); });
+  }
+  $("detail").addEventListener("pointerdown", () => { storyDown = Date.now(); }, true);
+  $("detail").addEventListener("click", (e) => {
+    if (!dStory || placing || !e.target.closest) return;
+    if (e.target.closest("button, a, input, select, textarea, label, [role=button]")) return;
+    if (e.target.closest("canvas") && Date.now() - storyDown > STORY_TAP) return;
+    const x = e.clientX / window.innerWidth;
+    if (x < STORY_SIDE) storyStep(-1); else if (x > 1 - STORY_SIDE) storyStep(1);
   });
   $("todayStrip").onclick = () => { if (demo) openDemo(); };
   // v11.4: the Add story. "when i press the add button use the poping animation and just show a text box in
