@@ -1602,7 +1602,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.11";
+  const APP_VERSION = "11.12";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -3236,14 +3236,18 @@
         if (CHAT_STAT[d.state] && chatStatFits(d.state, m.time)) { chatStatSet(d.state, String(d.what || "").slice(0, 200)); renderChat(); }
         return;
       }
-      const viaPing = !!d && d.from === "phone" && d.via === "ping";      // a choice you pressed in the ping "Claude phone needs your answer"
+      // v11.12: "share" is a video link you sent with "Claude News" in the iPhone's share menu (a shortcut posts it
+      // to the computer, which puts it here). Like a choice pressed in a ping it did not pass through this
+      // screen, so it is added here, as your own message.
+      const viaShare = !!d && d.from === "phone" && d.via === "share";
+      const viaPing = viaShare || (!!d && d.from === "phone" && d.via === "ping");      // a choice you pressed in the ping "Claude phone needs your answer"
       if (!d || (d.from !== "claude" && d.from !== "pc" && !viaPing) || typeof d.id !== "string") return;
       const cut = Number(d.clearBefore) || 0;                // the PC asks to forget the chat from before this time (asked for once, sent with every message)
       let changed = false;
       if (cut > Number(ls.get("cn.chatCleared", "0"))) { chatLog = chatLog.filter((x) => x.time >= cut); ls.set("cn.chatCleared", String(cut)); changed = true; }
       if (!chatLog.some((x) => x.id === d.id) && !(Number(d.time) < cut)) {
         const pc = d.from === "pc";                          // "pc": what you typed in the chat on the computer; it shows here as yours
-        const mine = pc || viaPing, entry = { id: d.id, who: mine ? "me" : "claude", pc, text: String(d.text || ""), time: Number(d.time) || Date.now() };
+        const mine = pc || viaPing, entry = { id: d.id, who: mine ? "me" : "claude", pc, text: (viaShare ? "Shared from " + (d.site === "TikTok" ? "TikTok" : "Instagram") + "\n" : "") + String(d.text || ""), time: Number(d.time) || Date.now() };
         const opts = !mine && Array.isArray(d.options) ? d.options.filter((o) => typeof o === "string" && o.trim()).slice(0, 4) : [];
         if (opts.length) entry.opts = opts;                    // Claude asks: the choices show as buttons under its message
         if (!mine && (d.ask || opts.length)) entry.ask = true;
