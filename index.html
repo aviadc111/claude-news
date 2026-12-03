@@ -589,7 +589,7 @@
   #cover .wheel svg { width: 22px; height: 22px; transform: rotate(-90deg); animation: ptrSpin .8s linear infinite; }
   #cover .track { stroke: var(--line); stroke-width: 2.6; }
   #cover .arc { stroke: var(--accent); stroke-width: 2.6; stroke-dasharray: 53.4; stroke-dashoffset: 16; }
-  #splash { position: fixed; inset: 0; z-index: 200; background: #070b14; transition: opacity .35s ease-out; }
+  #splash { position: fixed; inset: 0; z-index: 200; background: #121214; transition: opacity .35s ease-out; }      /* v11.18: the page's own dark grey (was a dark blue) */
   #splash.out { opacity: 0; pointer-events: none; }
   #splash canvas { width: 100%; height: 100%; display: block; }
   .pop { position: fixed; inset: 0; z-index: 40; background: rgba(4, 7, 14, .78); touch-action: none; }
@@ -1196,6 +1196,26 @@
   .askbox .chip, .ktools .kline { color: var(--on-violet); }
   .ktools .ksell { color: var(--on-danger); }
   .tab .badge, .chartsbtn .nbadge, .msg.new::before { background: var(--badge); }
+  /* ===== v11.18 (3 Dec 2026): small tidies =====
+     The app was checked against the useful rules of two design skills (unslop, and Emil Kowalski's; read,
+     not installed). Most of it already held. Where they disagree with what the user chose (the slow pop that
+     grows out of what was pressed, bounce, bold titles, a strong press), the user's choice stays. */
+  /* 1. the last labels in small capitals: normal letters, like everywhere else since v11 */
+  .cday, .cmsg .ntag, .notebox .nk, .ping .pk, .pbar .pr span { text-transform: none; letter-spacing: 0; }
+  .cday, .notebox .nk, .ping .pk { font-size: 13px; font-weight: 600; }
+  .cmsg .ntag { font-size: 12px; font-weight: 700; }
+  .pbar .pr span { font-size: 12px; font-weight: 500; }
+  /* 2. line icons: about 1.9px on the screen everywhere (stroke-width counts in the icon's own 24 units, so a
+     small icon needs a bigger number). Left as they are: the open category's icon and the send arrow (bolder
+     on purpose), the plus of "Add a note", the gear and the icons of the rows (already there). */
+  .chartsbtn svg { stroke-width: 2.7; }                    /* 17px: was 1.56px on the screen */
+  .screen .bar .iconbtn svg { stroke-width: 1.85; }         /* 27px back arrows: was 2.48px, now 2.1px (a little more than the rest: it is the way back) */
+  #dCandles svg { stroke-width: 2.9; }                     /* 15px: was 1.38px */
+  .chatform .cbtn:not(.send) svg { stroke-width: 2.3; }    /* 20px camera: was 1.67px */
+  .bub.add .ring svg { stroke-width: 2.1; }                /* 22px: was 2.2px */
+  .notesempty svg { stroke-width: 1.1; }                   /* 44px: was 3.1px */
+  /* 3. the dark blue of the old look behind a pop-up: plain dark, so the grey page under it stays grey */
+  .pop { background: rgba(0, 0, 0, .62); }
 </style>
 </head>
 <body>
@@ -1230,7 +1250,7 @@
   const lift = P[N][1] - H / 3;
   for (let i = 0; i <= N; i++) P[i][1] -= lift * (i / N);
   function grid(shift) {
-    x.lineWidth = 1; x.strokeStyle = "#17304a";
+    x.lineWidth = 1; x.strokeStyle = "#2c2c33";      // v11.18: grey lines on the grey page (were blue)
     for (let k = -12; k <= 12; k++) { x.globalAlpha = 0.55; x.beginPath(); x.moveTo(W + 10, VY + k * 58 * u); x.lineTo(VX, VY); x.stroke(); }
     for (let k = 0; k < 26; k++) {
       const f = (k + shift) / 26, px = W + 10 - (W + 10 - VX) * Math.pow(1 - f, 2.1);
@@ -1267,7 +1287,7 @@
   }
   function frame(now) {
     const ms = now - began, p = drawn(ms), m = Math.max(2, Math.round(N * p));
-    x.clearRect(0, 0, W, H); x.fillStyle = "#070b14"; x.fillRect(0, 0, W, H);
+    x.clearRect(0, 0, W, H); x.fillStyle = "#121214"; x.fillRect(0, 0, W, H);
     grid(ms / 9000 % 1);
     const top = P.slice(0, m + 1), dep = top.map((q) => [q[0] - 9 * q[2] * u, q[1] + 22 * q[2] * u, q[2]]);
     x.beginPath(); x.moveTo(top[0][0], H + 10); top.forEach((q) => x.lineTo(q[0], q[1])); x.lineTo(top[m][0], H + 10); x.closePath(); x.fillStyle = "rgba(57,255,136,.07)"; x.fill();
@@ -1625,7 +1645,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.17";
+  const APP_VERSION = "11.18";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
