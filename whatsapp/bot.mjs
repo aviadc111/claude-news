@@ -41,7 +41,7 @@ const CONFIG = {
   pollOptions: ['כרית🥊', 'שתי כריות🥊💥', 'תיק🧳', 'כרית ותיק🥊🧳'],
   sendTo: 'group',                                // 'group': into the group (since 2026-11-29). 'me': to your own chat (for testing)
   tellClaudeNews: true,                           // also tell the phone (Claude News) about every training noted and every send
-  reportMisses: true,                             // trial: a group message mentioning אימון that was not understood is pushed to the phone (private)
+  reportMisses: false,                            // true: a group message mentioning אימון that was not understood is pushed to the phone (private). Off since 2026-12-03: the phone hears only about changes
   timeZone: 'Asia/Jerusalem',
   pollLateHours: 3,                               // a poll more than this late is not sent
   messageMaxAgeHours: 36,                         // older group messages are ignored (history, not news)
@@ -726,12 +726,12 @@ async function watch() {
           log('training on', found.date, 'cancelled');
           note = `The training on ${found.display} was cancelled: nothing more will be sent for it.`;
         } else if (!same) {
-          note = `The group says the training on ${found.display} is cancelled (nothing was scheduled for that day).`;
+          note = null;                                           // nothing was scheduled for that day: nothing changes
         }
       } else if (same?.lecture) {                                // that day is a lecture: a time does not make it a workout
-        note = found.noTime ? null : `A time for ${found.display} (${found.time}), but that day is a lecture: nothing will be sent.`;
+        note = null;                                             // still a lecture: nothing changes
       } else if (found.noTime) {                                 // a day and "אימון" but no time: just tell the phone
-        note = same ? null : `The group mentions a training on ${found.display} without a time. Nothing scheduled yet.`;
+        note = null;                                             // nothing can be scheduled without a time: nothing changes
       } else if (same && same.time === found.time) {
         if (same.poll === 'cancelled' && same.at > Date.now()) { same.reminder = 'pending'; same.poll = 'pending'; note = `The training on ${found.display} at ${found.time} is on again.`; }
       } else if (same && same.poll !== 'sent') {                  // moved: a later time arms the reminder again
