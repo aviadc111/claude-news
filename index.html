@@ -1216,6 +1216,21 @@
   .notesempty svg { stroke-width: 1.1; }                   /* 44px: was 3.1px */
   /* 3. the dark blue of the old look behind a pop-up: plain dark, so the grey page under it stays grey */
   .pop { background: rgba(0, 0, 0, .62); }
+  /* ---- v11.19: the reels you shared, a small icon button in the Claude News bar and their list ----------
+     One rounded block of rows, like the other lists: the reel's number, what it is about, its address,
+     and when it was sent. A row is a link: a tap opens the reel. */
+  .rstate { margin: 2px 0 10px; font-size: 13px; color: var(--muted); }
+  .rlist { margin-top: 4px; }
+  .rrow { display: flex; gap: 12px; align-items: flex-start; background: var(--surface); padding: 12px 14px; border-bottom: .5px solid var(--line); color: var(--fg); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .rrow:first-child { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+  .rrow:last-child { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; border-bottom: 0; }
+  .rrow:active { background: var(--press, var(--surface-2)); }
+  .rrow .rn { flex: 0 0 auto; min-width: 24px; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .rrow .rt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .rrow .ra { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+  .rrow .ra.dim { color: var(--muted); }
+  .rrow .ru { font-size: 13px; color: var(--info); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rrow .rw { font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -1339,6 +1354,9 @@
   <button id="igBtn" class="chartsbtn ig" aria-label="Open the follow-back check" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.6.2 4.5 2 4.5 4.8"/></svg>
     Check
+  </button>
+  <button id="reelsBtn" class="iconbtn" aria-label="The reels you shared" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M10 8.6v6.8l5.6-3.4Z"/></svg>
   </button>
   <button id="notesBtn" class="chartsbtn notes" aria-label="Open my notes" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -1521,6 +1539,17 @@
   <p class="note" style="margin-top:14px;">Your lists stay on this phone.</p>
 </section>
 
+<section id="reels" class="screen" hidden aria-label="The reels you shared">
+  <div class="bar">
+    <button class="iconbtn" data-close="reels" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+    <h2>Shared reels</h2>
+    <span id="reelsCount" class="sub"></span>
+  </div>
+  <p class="lead">What you sent with Share, then Claude News. Tap one to open it.</p>
+  <p id="reelsState" class="rstate" role="status" hidden></p>
+  <div id="reelsList" class="rlist"></div>
+</section>
+
 <section id="chat" class="screen" hidden aria-label="Chat with Claude">
   <div class="bar">
     <button class="iconbtn" id="chatBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
@@ -1645,7 +1674,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.18";
+  const APP_VERSION = "11.19";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2242,6 +2271,68 @@
   function openNotes() { chainPick = null; chainStart = null; chainOld = null; openScreen("notes"); renderNotes(); }
   $("notesBtn").onclick = openNotes;
 
+  // ---- v11.19: the reels you shared -----------------------------------------------------------
+  // The user, 4 Dec 2026: "Make in the claude news bar a little icon button that when there will be send all
+  // of the reels that wil give the reel a number, his url so i can reach him later". The computer keeps
+  // the list (share_log.py) and gives every reel a number that never changes. The list is kept here too
+  // (cn.reels), so it shows when the computer is off. It is filled in two ways, both locked with the chat's
+  // key, from "status" with kind "reels": the computer sends an entry when it is added or changed (taken in
+  // while the chat screen listens), and when this screen opens it asks the computer for everything newer
+  // than what it holds ("reels-get") and reads the answer off the chat's channel for a few seconds.
+  let reels = [], reelsNote = "", reelsRun = 0;
+  try { const r = JSON.parse(ls.get("cn.reels", "[]")); if (Array.isArray(r)) reels = r.filter((x) => x && Number.isInteger(x.n) && typeof x.link === "string"); } catch { reels = []; }
+  const reelSafe = (u) => /^https:\/\/(www\.instagram\.com|instagram\.com|www\.tiktok\.com|m\.tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)\//.test(u);      // nothing else is ever made into a link
+  function reelsIn(d) {
+    let changed = false;
+    for (const x of Array.isArray(d.reels) ? d.reels.slice(0, 80) : []) {
+      const n = Number(x && x.n), link = String((x && x.link) || "").slice(0, 200);
+      if (!Number.isInteger(n) || n < 1 || !reelSafe(link)) continue;
+      const r = { n, link, about: String(x.about || "").slice(0, 300), t: Number(x.t) || 0, s: String(x.s || ""), why: String(x.why || "").slice(0, 120), u: Number(x.u) || 0, off: !!x.off };
+      const i = reels.findIndex((y) => y.n === n);
+      if (i < 0) { reels.push(r); changed = true; } else if (r.u >= (reels[i].u || 0)) { reels[i] = r; changed = true; }
+    }
+    if (changed) { reels.sort((a, b) => a.n - b.n); reels = reels.slice(-300); ls.set("cn.reels", JSON.stringify(reels)); }
+    if (changed && !$("reels").hidden) renderReels();
+  }
+  function renderReels(note) {
+    if (note !== undefined) reelsNote = note;
+    $("reelsCount").textContent = reels.length ? `${reels.length} ${reels.length === 1 ? "reel" : "reels"}` : "";
+    $("reelsState").textContent = reelsNote; $("reelsState").hidden = !reelsNote;
+    $("reelsList").innerHTML = !reels.length ? `<div class="empty"><strong>No reels yet</strong>In Instagram press Share, then Claude News.</div>`
+      : reels.slice().sort((a, b) => b.n - a.n).map((r) => {
+        const what = r.s === "watched" ? (r.about || "Watched") : r.s === "waiting" ? "Not watched yet" : "Not watched" + (r.why ? ": " + r.why : "");
+        const when = r.t ? `${dayLabel(r.t)}, ${noteClock(r.t)}` : "";
+        return `<a class="rrow" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer"><span class="rn">${r.n}</span><span class="rt"><span class="ra${r.s === "watched" ? "" : " dim"}">${esc(what)}</span><span class="ru">${esc(r.link.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, ""))}</span><span class="rw">${esc(when)}${r.off ? " · sent while the computer was off" : ""}</span></span></a>`;
+      }).join("");
+  }
+  async function openReels() {
+    openScreen("reels");
+    renderReels("Asking your computer for new ones");
+    const run = ++reelsRun, key = await chatCrypto();
+    const still = () => run === reelsRun && !$("reels").hidden;
+    if (!key || !C.topic) { if (still()) renderReels("This phone isn't connected to the chat yet, so the list can't be brought up to date. Open the chat once (press the Claude bot)."); return; }
+    const id = "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), from = Math.floor(Date.now() / 1000) - 3;
+    const since = reels.reduce((m, r) => Math.max(m, r.u || 0), 0);
+    try {
+      const r = await fetch(`${C.ntfy}/${C.topic}-commands`, { method: "POST", headers: { "Title": "reels-get" }, body: JSON.stringify({ type: "reels-get", id, since, time: Date.now() }) });
+      if (!r.ok) throw new Error("not sent");
+    } catch { if (still()) renderReels("No connection, so this is the list as this phone last had it."); return; }
+    let done = false;
+    for (let i = 0; i < 7 && !done && still(); i++) {
+      await new Promise((r) => setTimeout(r, i ? 1100 : 800));
+      try {
+        const text = await (await fetch(`${C.ntfy}/${C.topic}-chat/json?poll=1&since=${from}`, { cache: "no-store" })).text();
+        for (const line of text.split("\n")) {
+          let m; try { m = JSON.parse(line); } catch { continue; }
+          const d = await chatUnlock(key, m.message || "");
+          if (d && d.from === "status" && d.kind === "reels") { reelsIn(d); if (d.re === id && d.last) done = true; }
+        }
+      } catch {}
+    }
+    if (still()) renderReels(done ? "" : "Your computer didn't answer, so this is the list as this phone last had it.");
+  }
+  $("reelsBtn").onclick = openReels;
+
   function deduped() {
     const out = new Map();
     for (const m of [...messages.values()].sort((a, b) => b.time - a.time)) {
@@ -2271,6 +2362,7 @@
     $("igBtn").hidden = current !== "Instagram";
     $("igBusy").hidden = !(igChecking && current === "Instagram");      // the PC is reading the lists (v11.1)
     $("notesBtn").hidden = current !== "Claude News";
+    $("reelsBtn").hidden = current !== "Claude News";
     $("chatBtn").hidden = true;                              // v9.2: the Claude bot opens the chat, from every screen
     notesBadge(); renderMarket();
     if (pingBarReady) renderPingBar(pingBarList);            // the strip with a waiting question shows in Claude News only
@@ -3293,6 +3385,7 @@
         }
         return;
       }
+      if (d && d.from === "status" && d.kind === "reels") { reelsIn(d); return; }     // not a message: a reel you shared, for the list in the Claude News bar (v11.19)
       if (d && d.from === "status" && d.kind === "note") { noteIn(d); return; }      // not a message: a note of Claude's for My notes (v11.17)
       if (d && d.from === "status") {                         // not a message: what Claude is doing now
         if (CHAT_STAT[d.state] && chatStatFits(d.state, m.time)) {
