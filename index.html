@@ -1709,7 +1709,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.0";
+  const APP_VERSION = "12.1";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1735,6 +1735,11 @@
                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
   try { tabs = JSON.parse(ls.get("cn.tabs", "null")) || DEFAULT_TABS.slice(); } catch { tabs = DEFAULT_TABS.slice(); }
   DEFAULT_TABS.forEach((t) => { if (!tabs.includes(t)) tabs.push(t); });
+  // v12.1: projects that may send messages but get no category of their own ("it can still send messages
+  // but don't show the tab", 5 Dec 2026). Their messages show in Claude News, under their own name.
+  const NO_TAB = ["Sound Cleaner"];
+  const tabOf = (p) => (NO_TAB.includes(p) ? "Claude News" : p);
+  tabs = tabs.filter((t) => !NO_TAB.includes(t));
   try { seen = JSON.parse(ls.get("cn.seen", "{}")) || {}; } catch { seen = {}; }
   current = ls.get("cn.tab", "Stocks");
 
@@ -1883,17 +1888,17 @@
   try { dotMark = JSON.parse(ls.get("cn.dotMark", "null")); } catch { dotMark = null; }
   if (!dotMark || typeof dotMark !== "object") { dotMark = { "*": Date.now() }; ls.set("cn.dotMark", JSON.stringify(dotMark)); }
   const dotSince = (p) => (dotMark[p] !== undefined ? dotMark[p] : dotMark["*"] || 0);
-  const isNewMsg = (m) => m.time > dotSince(m.project);
+  const isNewMsg = (m) => m.time > dotSince(tabOf(m.project));
   function dotsSeen(p) {                                     // the category was looked at and is being left
     if (!p) return;
     let newest = 0;
-    for (const m of messages.values()) if (m.project === p && m.time > newest) newest = m.time;
+    for (const m of messages.values()) if (tabOf(m.project) === p && m.time > newest) newest = m.time;
     if (newest > dotSince(p)) { dotMark[p] = newest; ls.set("cn.dotMark", JSON.stringify(dotMark)); }
   }
   document.addEventListener("visibilitychange", () => { if (document.hidden) dotsSeen(current); else render(); });      // leaving the app is leaving the category too
   function addMessages(list) {
     let changed = false;
-    list.forEach((m) => { if (expired(m) || isSystemMsg(m) || isGone(m)) return; messages.set(m.id, m); if (!tabs.includes(m.project)) { tabs.push(m.project); changed = true; } });
+    list.forEach((m) => { if (expired(m) || isSystemMsg(m) || isGone(m)) return; messages.set(m.id, m); const p = tabOf(m.project); if (!tabs.includes(p)) { tabs.push(p); changed = true; } });
     if (changed) ls.set("cn.tabs", JSON.stringify(tabs));
   }
   function purgeExpired() {
@@ -2381,7 +2386,7 @@
     }
     return [...out.values()].sort((a, b) => b.time - a.time);
   }
-  function unread(all, p) { const last = seen[p] || 0; return all.filter((m) => m.project === p && m.time > last).length; }
+  function unread(all, p) { const last = seen[p] || 0; return all.filter((m) => tabOf(m.project) === p && m.time > last).length; }
   function render() {
     purgeExpired();
     const all = deduped();
@@ -2394,7 +2399,7 @@
     }).join("");
     $("tabs").querySelectorAll(".tab").forEach((b) => b.onclick = () => selectTab(b.dataset.p));
     // feed for the current tab
-    const shown = all.filter((m) => m.project === current);
+    const shown = all.filter((m) => tabOf(m.project) === current);
     $("tabTitle").textContent = label(current);
     $("boardBtn").hidden = true;                             // v11: the first stock bubble opens the list instead
     $("demoBtn").hidden = current !== "Stocks";
@@ -2605,6 +2610,7 @@
   // A tapped notification opens the app on the category its message belongs to.
   function goToTab(p, fromMessage) {
     if (!p) return;
+    p = tabOf(p);
     if (p !== current) dotsSeen(current);
     if (!tabs.includes(p)) {
       if (!fromMessage) return;                              // a link can't invent a category
