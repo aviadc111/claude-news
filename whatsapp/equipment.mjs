@@ -215,6 +215,37 @@ export function sheetTabs(data, mainChat) {
   };
 }
 
+// The table for the private page (it runs on AWS, see ClaudeNews\Phone app\equipment-page).
+// Everybody who is in the watched group now, and everybody who ever took something. A person is
+// known there by a key that `keyOf` makes from their phone number with a secret, so no phone
+// number leaves the watcher: the page can check a number somebody types, but cannot list numbers.
+// A person with no name of their own gets an empty name (the page asks them to type one).
+export function pageData(data, mainChat, keyOf) {
+  const members = new Set(data.members[mainChat] || []);
+  const totals = {};
+  const get = (id) => (totals[id] = totals[id] || { took: 0, pillows: 0, bag: 0, detail: [] });
+  for (const [pollId, p] of Object.entries(data.polls)) {
+    if (p.chat !== mainChat) continue;
+    for (const [id, v] of Object.entries(data.votes[pollId] || {})) {
+      const c = countsFor(v.options);
+      if (!c.took) continue;
+      const t = get(id);
+      t.took += c.took; t.pillows += c.pillows; t.bag += c.bag;
+      t.detail.push([String(p.date), v.options.join(' + ')]);
+    }
+  }
+  for (const id of members) get(id);
+  const people = [];
+  for (const [id, t] of Object.entries(totals)) {
+    const p = data.people[id] || {};
+    const digits = String(p.phone || '').replace(/\D/g, '');
+    const own = (data.names[id] || '').trim() || String((p.tags && (p.tags[mainChat] || Object.values(p.tags)[0])) || '').trim();
+    t.detail.sort((a, b) => b[0].localeCompare(a[0]));
+    people.push({ k: keyOf(digits ? `phone:${digits}` : `id:${id}`), name: own, named: !!own, member: members.has(id), ...t });
+  }
+  return people.sort((a, b) => a.k.localeCompare(b.k));     // a steady order: an unchanged table reads the same
+}
+
 // The names people typed in the sheet's "שמות" tab. `rows` is that tab read back: column A the
 // phone number as the sheet shows it, column B the typed name. A person is matched by their phone
 // number. Somebody with no row in the sheet (they left the group) keeps the last name typed for

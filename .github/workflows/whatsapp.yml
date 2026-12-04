@@ -62,6 +62,8 @@ jobs:
           TEST_SEND: ${{ inputs.test == 'own-chat' && 'me' || inputs.test == 'test-group-poll' && 'test-group' || inputs.test == 'clear-tests' && 'clear-tests' || '' }}
           SHEET_TOPIC: ${{ secrets.SHEET_TOPIC }}            # private address the Google Sheet pulls the equipment table from
           SHEET_ID: ${{ secrets.SHEET_ID }}                  # the sheet itself, to read the names typed in its "שמות" tab
+          EQUIP_URL: ${{ secrets.EQUIP_URL }}                # the private equipment page (AWS): where the watcher leaves the table
+          EQUIP_KEY: ${{ secrets.EQUIP_KEY }}                # signs that table, and hides the phone numbers in it
           WA_AUTH_KEY: ${{ secrets.WA_AUTH_KEY }}            # encrypts the WhatsApp login kept in the state branch
           WA_PHONE: ${{ secrets.WA_PHONE }}                  # the WhatsApp number, for login only
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}

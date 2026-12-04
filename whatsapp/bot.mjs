@@ -28,7 +28,7 @@ const baileys = baileysModule.default?.default ? baileysModule.default : baileys
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
         makeCacheableSignalKeyStore, jidNormalizedUser, decryptPollVote } = baileys;
-import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests, forgetLearnedNames, assignRows, leftoverRows } from './equipment.mjs';
+import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests, forgetLearnedNames, assignRows, leftoverRows, pageData } from './equipment.mjs';
 
 // ----------------------------------------------------------------------------- settings
 const CONFIG = {
@@ -389,6 +389,24 @@ async function publishTable(tab, text) {
   return r.ok;
 }
 
+// The private page (on AWS, behind a phone-number door). The watcher leaves it the newest table,
+// signed with a key only the two of them have (secret EQUIP_KEY; the address is secret EQUIP_URL).
+// The same key turns a phone number into the key a person is known by on the page, so the page
+// never holds a phone number.
+const pageKey = (text) => crypto.createHmac('sha256', Buffer.from(process.env.EQUIP_KEY || '', 'hex')).update(text).digest('hex').slice(0, 32);
+async function publishPage(people) {
+  const url = process.env.EQUIP_URL, key = process.env.EQUIP_KEY;
+  if (!url || !key) return false;
+  const body = JSON.stringify({ at: Date.now(), people });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(`${ts}.${body}`).digest('hex');
+  const r = await fetch(`${url.replace(/\/$/, '')}/api/ingest`, {
+    method: 'POST', body, headers: { 'Content-Type': 'application/json', 'x-ts': ts, 'x-sig': sig },
+    signal: AbortSignal.timeout(30_000),
+  });
+  return r.ok;
+}
+
 // The sheet's "שמות" tab, line by line (empty lines included, so line n + 1 is row n): column A the
 // phone number, column B the name somebody typed. It can be read without a login because the
 // sheet is shared by link. Returns rows [phone, name] starting with the heading line, or null.
@@ -510,7 +528,7 @@ async function watch() {
   let data = normalise(null);
   try { if (fs.existsSync(EQUIP_FILE)) data = normalise(JSON.parse(decryptText(fs.readFileSync(EQUIP_FILE, 'utf8')))); }
   catch (e) { log('could not read the equipment data:', e.message); }
-  let votesRead = 0, votesFailed = 0, dataTimer = null, sheetTimer = null, sheetBusy = false, sheetOk = null;
+  let votesRead = 0, votesFailed = 0, dataTimer = null, sheetTimer = null, sheetBusy = false, sheetOk = null, pageOk = null;
   const saveData = (now = false) => {
     const write = () => {
       dataTimer = null;
@@ -546,6 +564,17 @@ async function watch() {
         if (last && last.h === h && Date.now() - last.at < 6 * 3600_000) continue;
         if (await publishTable(tab, text)) { data.published[tab] = { h, at: Date.now() }; changed = true; }
         else { if (sheetOk !== false) log('could not publish a table for the sheet'); sheetOk = false; }
+      }
+      // the private page gets the table when it changed, and once a day anyway
+      if (process.env.EQUIP_URL && process.env.EQUIP_KEY) {
+        const people = pageData(data, state.groupId, pageKey);
+        const h = sha256hex(JSON.stringify(people)), last = data.published.page;
+        if (!last || last.h !== h || Date.now() - last.at > 24 * 3600_000) {
+          const sent = await publishPage(people).catch(() => false);
+          if (sent) { data.published.page = { h, at: Date.now() }; changed = true; }
+          if (pageOk !== sent) log(sent ? 'the table for the page is sent' : 'could not send the table to the page');
+          pageOk = sent;
+        }
       }
       if (changed && sheetOk !== true) { log('the tables for the sheet are published'); sheetOk = true; }
       if (changed) saveData();
