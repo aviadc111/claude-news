@@ -1231,6 +1231,23 @@
   .rrow .ra.dim { color: var(--muted); }
   .rrow .ru { font-size: 13px; color: var(--info); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rrow .rw { font-size: 12px; color: var(--muted); }
+  /* ===== v12.0 (4 Dec 2026): the demo works like a broker's practice account ===== */
+  .seg.four { grid-template-columns: repeat(4, 1fr); }
+  .seg button:disabled { opacity: .35; }
+  #trade .tnote { margin: -2px 2px 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+  #trade .chip#tExitsBtn { justify-self: start; }
+  #tExitsBox { display: grid; gap: 10px; }
+  .review { display: grid; background: var(--bg); border-radius: 12px; padding: 2px 12px; }
+  .review .rv { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: .5px solid var(--line); font-size: 14px; }
+  .review .rv:last-child { border-bottom: 0; }
+  .review .rv span { color: var(--muted); }
+  .review .rv b { font-weight: 600; text-align: right; }
+  .stag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+          color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); vertical-align: 1px; }
+  .acctgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 10px 0 2px; font-size: 13px; color: var(--muted); }
+  .acctgrid b { display: block; color: var(--fg); font-size: 16px; font-weight: 600; }
+  /* v11.13 gave these two dark words for a violet button, but since v11 they are grey buttons: words that can be read */
+  .askbox .chip, .ktools .kline { color: var(--fg); }
 </style>
 </head>
 <body>
@@ -1565,19 +1582,37 @@
   </form>
 </section>
 <div id="tradeBg" class="sheet-bg" hidden></div>
-<section id="trade" class="sheet" hidden aria-label="Demo trade">
+<section id="trade" class="sheet" hidden aria-label="Demo order">
   <div class="grab"></div>
   <h2 id="tradeTitle"></h2>
   <div id="tradeInfo" class="holdsum"></div>
-  <div class="seg" id="tradeSide"><button type="button" data-side="buy">Buy</button><button type="button" data-side="sell">Sell</button></div>
   <form id="tradeForm" class="holdform">
-    <div class="two">
-      <div class="kv"><label for="tAmount">Amount ($)</label><input id="tAmount" type="number" inputmode="decimal" min="0" step="any"></div>
-      <div class="kv"><label for="tShares">Shares</label><input id="tShares" type="number" inputmode="decimal" min="0" step="any"></div>
+    <div id="tradeEditBox" class="holdform">
+      <div class="seg four" id="tradeSide"><button type="button" data-side="buy">Buy</button><button type="button" data-side="sell">Sell</button><button type="button" data-side="short">Short</button><button type="button" data-side="cover">Cover</button></div>
+      <div class="seg four" id="tradeType"><button type="button" data-type="market">Market</button><button type="button" data-type="limit">Limit</button><button type="button" data-type="stop">Stop</button><button type="button" data-type="trail">Trailing</button></div>
+      <p id="tradeTypeNote" class="tnote"></p>
+      <div class="kv" id="tPriceBox"><label id="tPriceLabel" for="tPrice">Limit price ($)</label><input id="tPrice" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div class="two">
+        <div class="kv"><label for="tAmount">Amount ($)</label><input id="tAmount" type="number" inputmode="decimal" min="0" step="any"></div>
+        <div class="kv"><label for="tShares">Shares</label><input id="tShares" type="number" inputmode="decimal" min="0" step="any"></div>
+      </div>
+      <div class="chips" id="tradeQuick"></div>
+      <div id="tExitsBox">
+        <button type="button" class="chip" id="tExitsBtn">Add take profit and stop loss</button>
+        <div class="two" id="tExits" hidden>
+          <div class="kv"><label for="tTp">Take profit at ($)</label><input id="tTp" type="number" inputmode="decimal" min="0" step="any"></div>
+          <div class="kv"><label for="tSl">Stop loss at ($)</label><input id="tSl" type="number" inputmode="decimal" min="0" step="any"></div>
+        </div>
+      </div>
+      <div class="seg" id="tradeTif"><button type="button" data-tif="day">Today only</button><button type="button" data-tif="gtc">Until cancelled</button></div>
+      <p id="tradeAfter" class="note"></p>
+      <div class="row"><button type="submit" id="tradeGo">Review order</button><button type="button" id="tradeClose" class="ghost">Cancel</button></div>
     </div>
-    <div class="chips" id="tradeQuick"></div>
-    <p id="tradeAfter" class="note"></p>
-    <div class="row"><button type="submit" id="tradeGo">Buy</button><button type="button" id="tradeClose" class="ghost">Cancel</button></div>
+    <div id="tradeReviewBox" class="holdform" hidden>
+      <div id="tradeReview" class="review"></div>
+      <p id="tradeReviewNote" class="note"></p>
+      <div class="row"><button type="submit" id="tradePlace">Place order</button><button type="button" id="tradeEdit" class="ghost">Edit</button></div>
+    </div>
   </form>
   <p class="note">Pretend money. Nothing is bought or sold for real.</p>
 </section>
@@ -1674,7 +1709,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.20";
+  const APP_VERSION = "12.0";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2780,6 +2815,19 @@
   // window show that price while the market is open. Everything else (the charts, the alerts,
   // the lines) stays with the stock data.
   const kAll = { p: {}, minute: 0, at: 0 };
+  // v12.0: every 15 seconds the checker also publishes the newest prices, q/<SLOT>/_all.json (SLOT: the number
+  // of the 15-second period, seconds since 1970 // 15; "w": the moment they were fetched). The app asks for a
+  // slot 10 seconds into it. Every price seen is kept for a while (kTicks): the demo's orders go through at them.
+  const kTicks = {}, kQ = { slot: 0, at: 0 };
+  function addTicks(q) {
+    const w = Number(q.w) || Date.now();
+    for (const t of Object.keys(q.p || {})) {
+      const x = q.p[t], list = kTicks[t] || (kTicks[t] = []);
+      if (!Array.isArray(x) || !(x[1] > 0) || (list.length && list[list.length - 1][0] >= w)) continue;
+      list.push([w, x[1]]);
+      if (list.length > 700) list.splice(0, list.length - 600);
+    }
+  }
   function applyPrice(s, last) {                             // last: [minute, price]. True when the stock's price changed.
     if (!s || !last || !stocks || !stocks.updated) return false;
     if ((last[0] + 1) * 60000 < Date.parse(stocks.updated)) return false;      // the stock data is the newer one
@@ -2804,9 +2852,12 @@
     if (!LIVE_BASE || navigator.onLine === false || !stocks) return false;
     const now = Date.now(), open = marketOpen();
     let j = null;
-    if (open) {                                              // the folder of the minute that has just ended (see liveLoad)
+    if (open) {
+      const slot = Math.floor(now / 15000);                  // v12.0: the 15-second prices, 10 seconds into their slot
+      if (now % 15000 >= 10000 && slot > kQ.slot) { kQ.slot = slot; const q = await liveGet(`q/${slot}/_all.json`); if (q && q.p) { j = q; kQ.at = now; addTicks(q); } }
+      // the folder of the minute that has just ended (see liveLoad), while the 15-second prices do not come
       const sec = Math.floor(now / 1000) % 60, n = Math.floor(now / 60000) - 1;
-      if (sec >= 3 && n > kAll.minute) { kAll.minute = n; j = await liveGet(`t/${n}/_all.json`); if (j) kAll.at = now; }
+      if (!j && now - kQ.at > 45000 && sec >= 3 && n > kAll.minute) { kAll.minute = n; j = await liveGet(`t/${n}/_all.json`); if (j) kAll.at = now; }
     }
     if (!j && now - kAll.at > (open ? 5 : 30) * 60000) { kAll.at = now; j = await liveGet("m/_all.json"); }
     if (!j || !j.p) return false;
@@ -2818,17 +2869,19 @@
   let fingers = 0, allBusy = false, allDirty = false;
   ["touchstart", "touchend", "touchcancel"].forEach((n) => document.addEventListener(n, (e) => { fingers = e.touches.length; }, { passive: true, capture: true }));
   setInterval(async () => {
-    if (document.hidden || allBusy || ($("board").hidden && $("demo").hidden && $("desk").hidden)) return;
+    const waiting = !!demo && (ordersOf().length > 0 || Object.values(demo.pos).some((p) => p.shares < 0));    // v12.0: orders and shorts follow the price
+    if (document.hidden || allBusy || ($("board").hidden && $("demo").hidden && $("desk").hidden && !waiting)) return;
     allBusy = true;
     try {
       if (await liveAllLoad()) allDirty = true;
+      if (waiting) { const a = ordersSync(), b = marginSync(); if (a || b) { allDirty = true; if (!$("detail").hidden && dStock) { renderDetailExtras(dStock); drawDetail(); } if (!$("trade").hidden) renderTrade(); } }
       if (!allDirty || fingers > 0 || !$("pop").hidden) return;
       allDirty = false;
       if (!$("board").hidden) renderBoard(stocks);
       if (!$("demo").hidden) renderDemo();
       refreshDesk();
     } finally { allBusy = false; }
-  }, 5000);
+  }, 2500);
 
   function keepNewer(data) {               // the website copy can lag behind the repository: never step back
     if (data && data.stocks) firstMinutes(data.stocks);
@@ -4338,11 +4391,11 @@
   // Deleting a stock takes it off the list, so it leaves Charts and the Demo together. What your demo
   // holds of it is sold at the price now; Claude's chart accounts sell theirs when they next look.
   function deleteStock(t) {
-    if (demo && demo.pos[t]) {
+    if (demo && demo.pos[t]) {                               // a short is bought back, shares are sold (v12.0)
       const p = demo.pos[t], s = stocks && stocks.stocks.find((x) => x.ticker === t), price = (s && s.price) || p.last || 0;
       if (price > 0) {
         const total = p.shares * price;
-        demo.trades.push({ t, side: "sell", shares: p.shares, price, total, gain: total - p.cost, time: Date.now() });
+        demo.trades.push({ t, side: p.shares < 0 ? "cover" : "sell", shares: Math.abs(p.shares), price, total: Math.abs(total), gain: total - p.cost, time: Date.now() });
         demo.cash += total;
       }
       delete demo.pos[t]; saveDemo();
@@ -4353,7 +4406,7 @@
   function removeTicker(t, data) {
     ensureLocal(data);
     setPinned(t, false);
-    if (demo && Array.isArray(demo.lines) && demo.lines.some((L) => L.t === t)) { demo.lines = demo.lines.filter((L) => L.t !== t); saveDemo(); }
+    if (demo && Array.isArray(demo.orders) && demo.orders.some((o) => o.t === t)) { demo.orders = demo.orders.filter((o) => o.t !== t); saveDemo(); }
     myTickers = myTickers.filter((x) => x !== t); picked = picked.filter((x) => x !== t);
     saveLocal(data);
   }
@@ -4783,7 +4836,7 @@
     // opened from Charts: the purchases in My shares. Opened from the Demo: the demo's purchases. Never both.
     if (dFrom !== "demo") (holdings[s.ticker] || []).forEach((l) => put(markIndex(pts, intra, { day: l.date }), "real", `${fmtShares(l.shares)} at ${money(l.price)}`));
     const acct = dFrom === "board" || !demo ? null : dFrom === "demo" ? demo : demo[dFrom];
-    if (acct) acct.trades.forEach((x) => { if (x.t === s.ticker && x.side === "buy") put(markIndex(pts, intra, { time: x.time }), "demo", `${fmtShares(x.shares)} at ${money(x.price)}`); });
+    if (acct) acct.trades.forEach((x) => { if (x.t === s.ticker && (x.side === "buy" || x.side === "short")) put(markIndex(pts, intra, { time: x.time }), "demo", `${fmtShares(x.shares)} at ${money(x.price)}`); });
     return at;
   }
   function renderMarkNote(marks, scrub) {
@@ -4844,8 +4897,8 @@
     const opt = Object.assign({ reveal: dReveal, marks: markList }, !intra ? {} : today
       ? { base, axis: (p) => fmtClock(p[0]) }
       : { axis: (p) => minToDate(p[0]).toLocaleDateString([], { weekday: "short", day: "numeric" }) });
-    if (dFrom === "demo" && demo) {                          // your demo's lines on this stock
-      opt.lines = (demo.lines || []).filter((L) => L.t === dStock.ticker).map((L) => ({ price: L.price, label: `${L.side === "buy" ? "Buy" : "Sell"} at ${money(L.price)}` }));
+    if (dFrom === "demo" && demo) {                          // your demo's orders at a price on this stock
+      opt.lines = orderLevels(dStock.ticker);
       if (placing) { opt.room = 0.15; if (placePrice != null) opt.preview = placePrice; }
     }
     dGeom = cb ? drawCandles($("dChart"), cb.bars, scrub, opt) : drawChart($("dChart"), dSeries, scrub, opt);
@@ -5117,19 +5170,35 @@
   // phone only (cn.demo). Nothing is bought, sold or sent anywhere.
   let demo = null, tradeT = null, tradeSide = "buy", resetArmed = false;
   try { demo = JSON.parse(ls.get("cn.demo", "null")); } catch { demo = null; }
-  if (demo && !(demo.start > 0 && demo.cash >= 0 && demo.pos && typeof demo.pos === "object" && Array.isArray(demo.trades))) demo = null;
+  if (demo && !(demo.start > 0 && Number.isFinite(demo.cash) && demo.pos && typeof demo.pos === "object" && Array.isArray(demo.trades))) demo = null;   // (v12.0: cash may dip under 0 after a margin call)
+  // v12.0: a line is an order at a price now (a limit or a stop), and the orders from before are market orders.
+  if (demo) {
+    if (!Array.isArray(demo.orders)) demo.orders = [];
+    for (const o of demo.orders) if (!o.type) { o.type = "market"; o.tif = "day"; if (!(o.until >= o.placed)) o.until = o.placed; }
+    for (const L of Array.isArray(demo.lines) ? demo.lines : []) {
+      if (!L || !(L.price > 0) || !L.t) continue;
+      const up = L.dir === "above", placed = Number(L.created) || Date.now(), type = L.side === "sell" ? (up ? "limit" : "stop") : (up ? "stop" : "limit");
+      demo.orders.push(Object.assign({ id: String(L.id || Date.now().toString(36)), t: L.t, name: L.t, side: L.side === "sell" ? "sell" : "buy", type,
+        by: L.side === "sell" ? "shares" : "amount", amount: L.side === "sell" ? 0 : Number(L.amount) || 0, shares: 0, all: L.side === "sell", est: L.price,
+        tif: "gtc", placed, until: Math.max(placed, Number(L.until) || placed), expires: placed + 90 * 86400000, from: "line", seen: true },
+        type === "limit" ? { limit: L.price } : { stop: L.price }));
+    }
+    delete demo.lines;
+  }
   const saveDemo = () => { ls.set("cn.demo", JSON.stringify(demo)); tellLinesSoon(); };
   // The checker is told where your lines are, so it can send a message the moment the price reaches
   // one, also while the app is closed (worker/lines.py). It gets the lines' prices and directions,
   // which stocks with a Sell line you hold, and whether there is cash to buy with. No amounts.
   var linesTimer = 0;
-  function linesPayload() {
-    const lines = demo && Array.isArray(demo.lines) ? demo.lines : [];
-    const sells = [...new Set(lines.filter((L) => L.side === "sell").map((L) => L.t))];
-    return { lines: lines.map((L) => ({ id: L.id, t: L.t, side: L.side, dir: L.dir, price: L.price, until: L.until, created: L.created || 0 })),
-             own: sells.filter((t) => demo.pos[t] && demo.pos[t].shares > 0).sort(), cash: !!demo && demo.cash >= 1 };
+  function linesPayload() {                                 // v12.0: every order at a fixed price (limit, stop, take profit, stop loss)
+    const list = demo && Array.isArray(demo.orders) ? demo.orders.filter((o) => (o.type === "limit" && o.limit > 0) || (o.type === "stop" && o.stop > 0)) : [];
+    const sells = [...new Set(list.filter((o) => o.side === "sell").map((o) => o.t))];
+    const rises = (o) => (o.type === "limit") !== buyish(o.side);          // a limit to sell and a stop to buy wait for a rise
+    return { lines: list.map((o) => ({ id: o.id, t: o.t, side: o.side === "sell" ? "sell" : "buy", act: o.side, kind: "order", dir: rises(o) ? "above" : "below",
+               price: o.type === "limit" ? o.limit : o.stop, until: o.until || o.placed, created: o.placed || 0 })),
+             own: sells.filter((t) => demo.pos[t] && demo.pos[t].shares > 0).sort(), cash: !!demo && acctNums().power >= 1 };
   }
-  const linesSign = (p) => (p.lines.length ? JSON.stringify([p.lines.map((L) => [L.id, L.t, L.side, L.dir, L.price]), p.own, p.cash]) : "none");
+  const linesSign = (p) => (p.lines.length ? JSON.stringify([p.lines.map((L) => [L.id, L.t, L.side, L.act, L.dir, L.price]), p.own, p.cash]) : "none");
   async function tellLines() {
     if (!C.topic) return;
     const p = linesPayload(), sign = linesSign(p);
@@ -5483,6 +5552,16 @@
   }
   // How much the account moved in the latest trading day. Shares bought or sold during that
   // day count from the price they were traded at, not from the day before's close.
+  // Buy and cover add shares; sell and short take them away (v12.0).
+  function buyish(side) { return side === "buy" || side === "cover"; }
+  // Today's gain or loss on one stock of your demo (v12.0), the same way as demoToday for the whole account.
+  function posToday(t) {
+    const s = listStock(t), p = demo.pos[t];
+    if (!s || !(s.prev > 0)) return null;
+    let change = p ? p.shares * (s.price - s.prev) : 0;
+    for (const x of demo.trades) if (x.t === t && nyDay(x.time / 60000) >= s.as_of) change += buyish(x.side) ? x.shares * (s.prev - x.price) : x.shares * (x.price - s.prev);
+    return change;
+  }
   function demoToday() {
     let change = 0, any = false, day = "";
     for (const t of Object.keys(cur().pos)) {
@@ -5492,7 +5571,7 @@
     for (const x of cur().trades) {
       const s = stockOf(x.t);
       if (!s || !(s.prev > 0) || nyDay(x.time / 60000) < s.as_of) continue;
-      change += x.side === "buy" ? x.shares * (s.prev - x.price) : x.shares * (x.price - s.prev); any = true; day = s.as_of;
+      change += buyish(x.side) ? x.shares * (s.prev - x.price) : x.shares * (x.price - s.prev); any = true; day = s.as_of;
     }
     return any ? { change, live: day === nyDay(Date.now() / 60000) } : null;
   }
@@ -5814,8 +5893,13 @@
       + (!claudeView && !pricesLive().ok ? `<div class="paused" role="status">Trading is paused. ${esc(pricesLive().why)}</div>` : "")
       + (marketNote() ? `<div class="d">${esc(marketNote())}</div>` : "")
       + (day ? `<div class="d">${day.live ? "Today" : "Last trading day"}: <b class="${upDown(day.change)}">${signed(day.change)}${tot.value - day.change > 0 ? ` (${pctz(day.change / (tot.value - day.change) * 100)})` : ""}</b></div>` : "")
-      + `<div class="d">Cash ${money(a.cash)} · In stocks ${money(tot.inStocks)}</div>
-      <div class="d">Started ${new Date(a.startedAt).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} with ${money(a.start)}</div>`;
+      + (claudeView ? `<div class="d">Cash ${money(a.cash)} · In stocks ${money(tot.inStocks)}</div>` : (() => {      // v12.0: like a broker's account summary
+          const m = acctNums();
+          return `<div class="acctgrid"><div>Cash<b>${money(a.cash)}</b></div><div>Buying power<b>${money(m.power)}</b></div>`
+            + (m.short > 0 ? `<div>Short<b>${money(m.short)}</b></div><div>Cushion<b class="${m.cushion >= 0 ? "" : "down"}">${money(m.cushion)}</b></div>` : `<div>In stocks<b>${money(m.long)}</b></div>`) + `</div>`
+            + (m.short > 0 ? `<div class="d">Cushion: how far your account can fall before a margin call buys back your shorts.</div>` : "");
+        })())
+      + `<div class="d">Started ${new Date(a.startedAt).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} with ${money(a.start)}</div>`;
     const worthOf = (t) => a.pos[t].shares * (demoPrice(t).price || 0);
     const mineView = view === "mine", pinnedHere = (t) => mineView && pinned.includes(t);
     const pinFirst = (t) => { const i = mineView ? pinned.indexOf(t) : -1; return i < 0 ? 1e9 : i; };   // in My demo a pinned stock comes first
@@ -5825,11 +5909,17 @@
     $("demoPos").innerHTML = !held.length ? (isBox ? `<div class="ighead">Stocks it holds</div><div class="drow flat"><div class="mid"><div class="sub">Nothing right now: none of your stocks has gone above the top of a box since it started.</div></div></div>` : "")
       : `<div class="ighead">${view === "claude" ? "Claude's stocks" : isBox ? "Stocks it holds" : "Your demo stocks"}</div>` + held.map((t) => {
       const p = a.pos[t], q = demoPrice(t), worth = worthOf(t), gain = worth - p.cost;
+      if (mineView) {                                         // v12.0: a position like at a broker: shares, average price, today, total
+        const short = p.shares < 0, td = posToday(t), base = Math.abs(worth - (td || 0));
+        return `<div class="drow${pinnedHere(t) ? " pin" : ""}" role="button" tabindex="0" data-row="${esc(t)}" data-side="${short ? "cover" : "sell"}">${q.live ? chartBtn(t, q.name) : ""}<div class="mid"><div class="nm">${pinnedHere(t) ? PIN_ICON : ""}${esc(q.name)} <span class="tk">${esc(t)}</span>${short ? `<span class="stag">Short</span>` : ""}</div>
+          <div class="sub">${fmtShares(Math.abs(p.shares))} shares · average ${money(p.cost / p.shares)}${td != null ? ` · today <span class="${upDown(td)}">${signed(td)}${base > 0 ? ` (${pct1(td / base * 100)})` : ""}</span>` : ""}${q.live ? "" : " · off your list, last known price"}</div></div>
+          <div class="px"><b>${worth < 0 ? "−" + money(-worth) : money(worth)}</b><span class="${upDown(gain)}">${signed(gain)} (${pct1(Math.abs(p.cost) > 0 && Math.abs(gain) >= 0.005 ? gain / Math.abs(p.cost) * 100 : 0)})</span></div></div>`;
+      }
       return `<div class="drow${pinnedHere(t) ? " pin" : ""}" role="button" tabindex="0" data-row="${esc(t)}" data-side="sell">${q.live ? chartBtn(t, q.name) : ""}<div class="mid"><div class="nm">${pinnedHere(t) ? PIN_ICON : ""}${esc(q.name)} <span class="tk">${esc(t)}</span></div>
         <div class="sub">${fmtShares(p.shares)} shares · bought for ${money(p.cost)}${claudeView ? ` · ${(worth / tot.value * 100).toFixed(0)}% of the account` : (q.live ? "" : " · off your list, last known price")}</div></div>
         <div class="px"><b>${money(worth)}</b><span class="${upDown(gain)}">${signed(gain)} (${pct1(p.cost > 0 && Math.abs(gain) >= 0.005 ? gain / p.cost * 100 : 0)})</span></div></div>`; }).join("");
     if (mineView) { $("demoPos").insertAdjacentHTML("afterbegin", demoOrdersHtml()); wireOrders($("demoPos")); }
-    $("demoBuyHead").textContent = isBox ? "What it is watching" : "Buy a stock";
+    $("demoBuyHead").textContent = isBox ? "What it is watching" : "Trade a stock";
     if (isBox) {                                 // every stock of your list, and what the rules wait for
       const mine = have ? listTickers(data).map(listStock).filter(Boolean) : [];
       $("demoBuyHead").hidden = !mine.length;
@@ -5846,14 +5936,15 @@
       $("demoBuy").innerHTML = waiting.map((t) => `<div class="drow flat"><div class="mid"><div class="nm">${esc(myNames[t] || t)}${myNames[t] ? ` <span class="tk">${esc(t)}</span>` : ""} <span class="tag${rejected[t] ? " big" : ""}">${rejected[t] ? "NOT FOUND" : "WAITING"}</span></div>
           <div class="sub">${rejected[t] ? "No stock has this ticker. Remove it in Charts." : (checkerOnDuty() ? "Getting its prices now. This takes about a minute." : "The market is closed. Its prices arrive in a few minutes if your PC is on, otherwise within about 2 hours.")}</div></div></div>`).join("")
         + (list.length ? list.map((s) => `<div class="drow${pinnedHere(s.ticker) ? " pin" : ""}" role="button" tabindex="0" data-row="${esc(s.ticker)}" data-side="buy">${chartBtn(s.ticker, s.name)}<div class="mid"><div class="nm">${pinnedHere(s.ticker) ? PIN_ICON : ""}${esc(s.name)} <span class="tk">${esc(s.ticker)}</span></div>
-          <div class="sub">${a.pos[s.ticker] ? "You have " + fmtShares(a.pos[s.ticker].shares) + " shares" : "Tap to buy"}</div></div>
+          <div class="sub">${a.pos[s.ticker] ? (a.pos[s.ticker].shares < 0 ? "You are short " + fmtShares(-a.pos[s.ticker].shares) + " shares" : "You have " + fmtShares(a.pos[s.ticker].shares) + " shares") : "Tap to trade"}</div></div>
           <canvas data-dspark="${esc(s.ticker)}"></canvas>
           <div class="px"><b>${money(s.price)}</b><span class="${s.day_pct >= 0 ? "up" : "down"}">${pct(s.day_pct)}</span></div></div>`).join("")
         : waiting.length ? "" : `<div class="empty"><strong>${have ? "No stocks on your list yet" : "No prices right now"}</strong>${have ? "Add a stock in the box above to practise with it." : "Check your connection and open the demo again."}</div>`);
     }
+    const HOW = { market: "market order", limit: "limit order", stop: "stop order", "trailing stop": "trailing stop", "take profit": "take profit", "stop loss": "stop loss", line: "by a line", "margin call": "margin call" };
     $("demoHist").innerHTML = a.trades.length ? `<div class="ighead">${claudeView ? "What Claude did" : "What you did"} (${a.trades.length})</div>` + a.trades.slice(-40).reverse().map((x) => `
-      <div class="drow flat"><div class="mid"><div class="nm">${x.side === "buy" ? "Bought" : "Sold"} ${fmtShares(x.shares)} ${esc(x.t)}</div><div class="sub">at ${money(x.price)} · ${fmtWhen(x.time)}${x.line ? " · by a line" : x.order ? " · the next real price" : ""}</div></div>
-        <div class="px"><b>${money(x.total)}</b>${x.side === "sell" ? `<span class="${upDown(x.gain)}">${signed(x.gain)}</span>` : ""}</div></div>`).join("") : "";
+      <div class="drow flat"><div class="mid"><div class="nm">${{ buy: "Bought", sell: "Sold", short: "Shorted", cover: "Bought back" }[x.side] || "Traded"} ${fmtShares(x.shares)} ${esc(x.t)}</div><div class="sub">at ${money(x.price)} · ${fmtWhen(x.time)}${x.how ? " · " + esc(HOW[x.how] || x.how) : x.line ? " · by a line" : x.order ? " · the next real price" : ""}</div></div>
+        <div class="px"><b>${money(x.total)}</b>${x.gain != null ? `<span class="${upDown(x.gain)}">${signed(x.gain)}</span>` : ""}</div></div>`).join("") : "";
     $("demoBuy").querySelectorAll("canvas[data-dspark]").forEach((c) => {
       const s = listStock(c.dataset.dspark);
       if (s) drawSpark(c, s.series, s.series[s.series.length - 1][1] >= s.series[0][1] ? themeColour("--ok") : themeColour("--danger"));
@@ -6059,14 +6150,14 @@
     const el = $("dDemo");
     el.hidden = !demo || dFrom !== "demo";                    // opened from Charts: My shares only
     if (el.hidden) return;
-    const p = demo.pos[s.ticker], worth = p ? p.shares * s.price : 0, gain = p ? worth - p.cost : 0;
+    const p = demo.pos[s.ticker], worth = p ? p.shares * s.price : 0, gain = p ? worth - p.cost : 0, short = !!p && p.shares < 0;
     el.innerHTML = `<div class="k">Demo account</div>`
-      + (p ? `<div class="v">${fmtShares(p.shares)} shares · worth ${money(worth)}</div>
-              <div class="d ${upDown(gain)}">${signed(gain)} (${pct1(p.cost > 0 && Math.abs(gain) >= 0.005 ? gain / p.cost * 100 : 0)}) since you bought · paid ${money(p.cost)}</div>`
-           : `<div class="d">You have ${money(demo.cash)} of pretend money to practise with.</div>`)
-      + `<div class="row"><button class="small" id="dDemoBuy">Buy in the demo</button>${p ? `<button class="ghost small" id="dDemoSell">Sell</button>` : ""}</div>`;
-    $("dDemoBuy").onclick = () => openTrade(s.ticker, "buy");
-    if (p) $("dDemoSell").onclick = () => openTrade(s.ticker, "sell");
+      + (p ? `<div class="v">${short ? "Short " : ""}${fmtShares(Math.abs(p.shares))} shares · average ${money(p.cost / p.shares)}</div>
+              <div class="d ${upDown(gain)}">${signed(gain)} (${pct1(Math.abs(p.cost) > 0 && Math.abs(gain) >= 0.005 ? gain / Math.abs(p.cost) * 100 : 0)}) since you ${short ? "shorted" : "bought"}</div>`
+           : `<div class="d">Buying power: ${money(acctNums().power)} of pretend money to practise with.</div>`)
+      + `<div class="row"><button class="small" id="dDemoBuy">${short ? "Trade" : "Buy in the demo"}</button>${p ? `<button class="ghost small" id="dDemoSell">${short ? "Cover" : "Sell"}</button>` : ""}</div>`;
+    $("dDemoBuy").onclick = () => openTrade(s.ticker, short ? "short" : "buy");
+    if (p) $("dDemoSell").onclick = () => openTrade(s.ticker, short ? "cover" : "sell");
   }
   // ---- lines on a chart that trade for you (your demo) ---------------------------
   // A line is a price on one stock with an order: buy for an amount, or sell all your shares.
@@ -6110,132 +6201,24 @@
     const days = (barsOf(s) || []).filter((b) => b.d < firstDay).map((b) => ({ time: b.d * DAY + 14.5 * 3600000, a: b.d * DAY + 13 * 3600000, b: b.d * DAY + 21.5 * 3600000, o: b.o, h: b.h, l: b.l }));
     return days.concat(out).filter((c) => [c.o, c.h, c.l].every(Number.isFinite)).sort((x, y) => x.a - y.a || x.b - y.b);
   }
-  function linesSync() {                                   // carry out every line that was reached. True when a line traded.
-    if (!demo || !Array.isArray(demo.lines) || !demo.lines.length || !stocks || !stocks.stocks) return false;
-    const events = [];
-    for (const L of demo.lines) {
-      const s = listStock(L.t);
-      if (!s) continue;                                      // off your list for now: the line waits
-      const born = Number(L.created) || 0;
-      for (const c of lineSteps(s)) if (c.a >= born && c.b > L.until) events.push({ L, c, s });
-    }
-    if (!events.length) return false;
-    events.sort((a, b) => a.c.a - b.c.a || (a.L.side === "sell" ? -1 : 1) - (b.L.side === "sell" ? -1 : 1));
-    const done = new Set(), said = [];
-    let moved = false;
-    for (const { L, c, s } of events) {
-      if (done.has(L.id)) continue;
-      const seen = Math.max(L.until, c.open ? c.a : c.b);   // a step that is still being made is looked at again next time
-      if (seen !== L.until) { L.until = seen; moved = true; }
-      const reached = L.dir === "above" ? c.h >= L.price : c.l <= L.price;
-      if (!reached) continue;
-      const price = L.dir === "above" ? Math.max(c.o, L.price) : Math.min(c.o, L.price);
-      if (L.side === "sell") {
-        const p = demo.pos[L.t];
-        if (!p || !(p.shares > 0)) {                         // nothing to sell yet: keep waiting, for the next time the price comes here
-          if (L.until < c.b) { L.until = c.b; moved = true; }
-          continue;
-        }
-        const total = p.shares * price;
-        demo.trades.push({ t: L.t, side: "sell", shares: p.shares, price, total, gain: total - p.cost, time: c.time, line: true });
-        demo.cash += total; delete demo.pos[L.t];
-        said.push(`sold ${s.name} at ${money(price)}`);
-      } else {
-        const total = Math.min(L.amount, demo.cash);
-        if (total >= 1) {
-          const p = demo.pos[L.t] || (demo.pos[L.t] = { shares: 0, cost: 0, name: s.name, last: price });
-          p.shares += total / price; p.cost += total; demo.cash -= total;
-          demo.trades.push({ t: L.t, side: "buy", shares: total / price, price, total, gain: null, time: c.time, line: true });
-          said.push(`bought ${money(total)} of ${s.name} at ${money(price)}`);
-        }
-      }
-      done.add(L.id);
-    }
-    if (!done.size && !moved) return false;
-    demo.lines = demo.lines.filter((L) => !done.has(L.id));
-    if (demo.trades.length > 500) demo.trades = demo.trades.slice(-500);
-    saveDemo();
-    if (said.length) { haptic(2); toast("Your line " + said.join(", and ") + "."); }
-    return done.size > 0;
-  }
+  // v12.0: lines are orders at a price (a limit or a stop): carried out by ordersSync, with the margin check.
+  function linesSync() { const a = ordersSync(), b = marginSync(); return a || b; }
   const lineWords = (L, name) => `${L.side === "buy" ? "Buy " + money(L.amount) + " of " + name : "Sell all your " + name} when it ${L.dir === "above" ? "rises" : "drops"} to ${money(L.price)}`;
-  function renderLines(s) {                                // the card under a stock's chart, when it was opened from My demo
+  function renderLines(s) {                                // the card under a stock's chart, when it was opened from My demo: your orders on it
     const el = $("dLines");
     el.hidden = !(dFrom === "demo" && demo);
     if (el.hidden) { if (placing) { placing = false; placePrice = null; } return; }
-    const mine = (demo.lines || []).filter((L) => L.t === s.ticker);
-    el.innerHTML = `<div class="k">Lines that trade for you</div>`
-      + (mine.length ? mine.map((L) => `<div class="lrow"><span>${esc(lineWords(L, s.name))}</span><button type="button" class="ghost small" data-line="${esc(L.id)}">Delete</button></div>`).join("")
-                     : `<div class="d">Draw a line at a price on the candles chart. When the price reaches it, the demo buys or sells by itself.</div>`)
+    const mine = ordersOf(s.ticker);
+    el.innerHTML = `<div class="k">Your orders on this stock</div>`
+      + (mine.length ? mine.map((o) => `<div class="lrow"><span>${esc(orderWords(o))}</span><button type="button" class="ghost small" data-order="${esc(o.id)}">Cancel</button></div>`).join("")
+                     : `<div class="d">Draw a line at a price on the candles chart: an order waits for that price, and buys or sells by itself when the price gets there.</div>`)
       + `<button type="button" class="small" id="dLineAdd">Draw lines on the candles chart</button>`;
-    el.querySelectorAll("[data-line]").forEach((b) => b.onclick = () => {
-      const line = mine.find((L) => L.id === b.dataset.line);
-      askDelete(`Delete this line?${line ? `<span class="q">${esc(lineWords(line, s.name))}</span>` : ""}`, "Delete the line", () => {
-        if (!demo) return;
-        demo.lines = (demo.lines || []).filter((L) => L.id !== b.dataset.line); saveDemo();
-        renderLines(s); drawDetail(); toast("Line deleted");
-      });
-    });
+    wireOrders(el);
     $("dLineAdd").onclick = () => openDesk(s, dFrom);       // lines are drawn in the candles window
   }
   function stopPlacing() { placing = false; placePrice = null; if (dStock && !$("detail").hidden) { renderLines(dStock); drawDetail(); } }
-  let lineT = null, lineSide = "buy";
-  function openLineSheet(t, price) {
-    const s = listStock(t);
-    if (!demo || !s) return;
-    lineT = t; lineSide = "buy";
-    $("lPrice").value = Number(price).toFixed(2);
-    const value = totalsOf(demo, listStock).value;
-    $("lAmount").value = Math.max(0, Math.floor(Math.min(demo.cash, value * 0.2))) || "";
-    renderLineSheet();
-    freshStart($("lineSheet"));
-    $("lineSheet").hidden = false; $("lineBg").hidden = false; $("lineSheet").scrollTop = 0;
-  }
-  function closeLineSheet() { $("lPrice").blur(); $("lAmount").blur(); $("lineSheet").hidden = true; $("lineBg").hidden = true; }
-  function readLine() {
-    const s = listStock(lineT), price = Math.round(parseFloat($("lPrice").value) * 100) / 100, amount = Math.floor(parseFloat($("lAmount").value) * 100) / 100;
-    if (!s) return { error: "This stock is not on your list any more" };
-    if (!(price > 0)) return { error: "Enter the price of the line" };
-    if (Math.abs(price - s.price) < 0.005) return { error: "The line is exactly at the price now. Put it above or below." };
-    if (lineSide === "buy" && !(amount >= 1)) return { error: "Enter how much money to buy for" };
-    return { s, line: { t: lineT, side: lineSide, dir: price > s.price ? "above" : "below", price, amount: lineSide === "buy" ? amount : 0 } };
-  }
-  function renderLineSheet() {
-    const s = listStock(lineT);
-    if (!s) return;
-    const own = demo.pos[lineT] ? demo.pos[lineT].shares : 0;
-    $("lineTitle").textContent = `A line on ${s.name}`;
-    $("lineInfo").innerHTML = `The price now is <b>${money(s.price)}</b>. You have ${money(demo.cash)} in cash` + (own > 0 ? ` and ${fmtShares(own)} shares` : " and none of this stock") + ".";
-    $("lineSide").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.side === lineSide));
-    $("lAmountBox").hidden = lineSide !== "buy";
-    const r = readLine(), el = $("lineText");
-    el.classList.toggle("bad", !!r.error);
-    el.textContent = r.error ? r.error
-      : lineWords(r.line, s.name) + "."
-        + (r.line.side === "sell" && !(own > 0) ? " You hold none now, so it waits until you do." : "")
-        + (r.line.side === "buy" && r.line.amount > demo.cash ? " You have less cash than that now; it will buy with what there is." : "")
-        + " The line works once.";
-  }
-  $("lineSide").querySelectorAll("button").forEach((b) => b.onclick = () => { lineSide = b.dataset.side; renderLineSheet(); });
-  $("lPrice").addEventListener("input", renderLineSheet);
-  $("lAmount").addEventListener("input", renderLineSheet);
-  $("lineForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const live = pricesLive();
-    if (!live.ok) { toast(live.why + " Lines can be drawn when they are."); return; }
-    const r = readLine();
-    if (r.error) { toast(r.error); return; }
-    if (!Array.isArray(demo.lines)) demo.lines = [];
-    if (demo.lines.length >= MAX_LINES) { toast("You have " + MAX_LINES + " lines already. Delete one first."); return; }
-    const now = Date.now();
-    // "until": the moment up to which the price has been followed. The first step counted starts after the line was made ("created").
-    demo.lines.push(Object.assign(r.line, { id: now.toString(36) + Math.random().toString(36).slice(2, 6), created: now, until: now }));
-    saveDemo();
-    if (dStock && !$("detail").hidden) { renderLines(dStock); drawDetail(); }
-    refreshDesk();
-    toast("Line saved");
-    lineSwipe.out();
-  });
+  function openLineSheet(t, price) { openOrderAt(t, price); }      // v12.0: a drawn price opens the order ticket (the line sheet of v4.2 is gone)
+  function closeLineSheet() { $("lineSheet").hidden = true; $("lineBg").hidden = true; }
 
   // ---- the candles chart: a window of its own that works like a trading account's chart -------
   // Opened with "Candles chart" on a stock's screen. You choose what one candle is: 1 minute,
@@ -6441,13 +6424,13 @@
     if (mine) {
       tools.innerHTML = kPlacing
         ? `<div class="khint"><b>Slide your finger up and down on the chart</b> and let go at the price you want.</div><button type="button" class="ghost" id="kLineAdd">Cancel</button>`
-        : `<button type="button" class="kbuy" id="kBuy">Buy</button><button type="button" class="ksell" id="kSell"${p ? "" : " disabled"}>Sell</button><button type="button" class="kline" id="kLineAdd">Draw a line</button>`;
-      if (!kPlacing) { $("kBuy").onclick = () => deskTrade("buy"); $("kSell").onclick = () => deskTrade("sell"); }
+        : `<button type="button" class="kbuy" id="kBuy">Buy</button><button type="button" class="ksell" id="kSell"${p ? "" : " disabled"}>${p && p.shares < 0 ? "Cover" : "Sell"}</button><button type="button" class="kline" id="kLineAdd">Draw a line</button>`;
+      if (!kPlacing) { $("kBuy").onclick = () => deskTrade("buy"); $("kSell").onclick = () => deskTrade(p && p.shares < 0 ? "cover" : "sell"); }
       $("kLineAdd").onclick = () => {
         if (kPlacing) { kPlacing = false; kPrice = null; refreshDesk(); return; }
         const lv = pricesLive();                               // a line is placed against the price now, so that has to be live
         if (!lv.ok) { toast(lv.why + " Lines can be drawn when they are."); return; }
-        if ((demo.lines || []).length >= MAX_LINES) { toast("You have " + MAX_LINES + " lines already. Delete one first."); return; }
+        if (ordersOf().length >= MAX_ORDERS) { toast("You have " + MAX_ORDERS + " orders waiting already. Cancel one first."); return; }
         kPlacing = true; kPrice = null; kCross = null;
         refreshDesk();
         $("kChart").scrollIntoView({ block: "center", behavior: calmMotion ? "auto" : "smooth" });
@@ -6463,39 +6446,23 @@
     } else {
       const worth = p ? p.shares * s.price : 0, gain = p ? worth - p.cost : 0;
       el.innerHTML = `<div class="k">${mine ? "Demo account" : esc(DESK_NAMES[kFrom]) + " · view only"}</div>`
-        + (p ? `<div class="v">${fmtShares(p.shares)} shares · worth ${money(worth)}</div>
-                <div class="d ${upDown(gain)}">${signed(gain)} (${pct1(p.cost > 0 && Math.abs(gain) >= 0.005 ? gain / p.cost * 100 : 0)}) · average price ${money(p.cost / p.shares)}</div>`
+        + (p ? `<div class="v">${p.shares < 0 ? "Short " : ""}${fmtShares(Math.abs(p.shares))} shares · ${p.shares < 0 ? "owes" : "worth"} ${money(Math.abs(worth))}</div>
+                <div class="d ${upDown(gain)}">${signed(gain)} (${pct1(Math.abs(p.cost) > 0 && Math.abs(gain) >= 0.005 ? gain / Math.abs(p.cost) * 100 : 0)}) · average price ${money(p.cost / p.shares)}</div>`
              : `<div class="d">${mine ? "You hold none of this stock." : "It holds none of this stock now."}</div>`)
-        + `<div class="d">Cash: ${money(acct.cash)}</div>`
+        + `<div class="d">${mine ? "Buying power: " + money(acctNums().power) : "Cash: " + money(acct.cash)}</div>`
         + (mine && !live.ok ? `<div class="paused" role="status">Trading is paused. ${esc(live.why)}</div>` : "");
     }
     // your orders on this stock that wait for the next real price
     const oo = $("kOrders"), waitingHere = mine ? ordersOf(s.ticker) : [];
-    oo.hidden = !waitingHere.length;
-    if (waitingHere.length) {
-      oo.innerHTML = `<div class="k">Orders waiting for the next real price</div>`
-        + waitingHere.map((o) => `<div class="lrow"><span>${esc(orderWords(o))}</span><button type="button" class="ghost small" data-order="${esc(o.id)}">Cancel</button></div>`).join("")
-        + `<div class="d">${marketOpen() ? "An order goes through at the first deal made in the real market after you placed it, usually within two or three minutes." : "The market is closed. An order goes through at the first real price when it opens."}</div>`;
+    oo.hidden = !mine;
+    if (mine) {                                              // v12.0: your orders on this stock (the lines are orders now)
+      oo.innerHTML = `<div class="k">Your orders on this stock</div>`
+        + waitingHere.map((o) => `<div class="lrow"><span>${esc(orderWords(o))} · ${esc(goodFor(o) || "")}</span><button type="button" class="ghost small" data-order="${esc(o.id)}">Cancel</button></div>`).join("")
+        + `<div class="d">${waitingHere.length ? "An order at a price is drawn on the chart. " : ""}Draw a line at a price, and an order waits for it: a Buy above the price catches a break upward (a stop), a Sell below gets you out when it falls (a stop loss), a Sell above takes a profit (a limit).</div>`;
       wireOrders(oo);
     } else oo.innerHTML = "";
-    // your lines on this stock
     const ll = $("kLines");
-    ll.hidden = !mine;
-    if (mine) {
-      const lines = (demo.lines || []).filter((x) => x.t === s.ticker);
-      ll.innerHTML = `<div class="k">Lines that trade for you</div>`
-        + lines.map((x) => `<div class="lrow"><span>${esc(lineWords(x, s.name))}</span><button type="button" class="ghost small" data-line="${esc(x.id)}">Delete</button></div>`).join("")
-        + `<div class="d">Draw a line at a price. When the price reaches it, the demo buys or sells by itself, once, and you get a message. Like the box idea: a Buy line above the price catches a break upward, and a Sell line below it gets you out when the price falls. A line is an offer at your own price: it goes through only when a real deal was made at that price.</div>`;
-      ll.querySelectorAll("[data-line]").forEach((b) => b.onclick = () => {
-        const line = lines.find((x) => x.id === b.dataset.line);
-        askDelete(`Delete this line?${line ? `<span class="q">${esc(lineWords(line, s.name))}</span>` : ""}`, "Delete the line", () => {
-          if (!demo) return;
-          demo.lines = (demo.lines || []).filter((x) => x.id !== b.dataset.line); saveDemo();
-          refreshDesk(); if (dStock && !$("detail").hidden) { renderLines(dStock); drawDetail(); }
-          toast("Line deleted");
-        });
-      });
-    }
+    ll.hidden = true; ll.innerHTML = "";                     // (v12.0: the lines are in the orders above)
   }
   function drawDesk() {
     const s = deskStock(), c = $("kChart");
@@ -6524,8 +6491,7 @@
     // every candle keeps its place and width: the places that have no candle stay empty, at the right
     const opt = { reveal: kReveal, room: kPlacing ? 0.18 : 0.12, axis, gap: Math.max(0, kShown - rows.length), minSpan: s.price * (MIN_SPAN[kSize] || 0.012) };
     if (mine) {
-      opt.lines = (demo.lines || []).filter((x) => x.t === s.ticker).map((x) => ({ price: x.price, color: x.side === "buy" ? themeColour("--ok") : themeColour("--danger"),
-        label: `${x.side === "buy" ? "Buy " + money(x.amount) : "Sell all"} at ${money(x.price)}` }));
+      opt.lines = orderLevels(s.ticker);
       if (kPlacing && kPrice != null) opt.preview = kPrice;
     }
     if (kCross && kCross.i >= bars.length) kCross = null;
@@ -6549,7 +6515,7 @@
       ctx.fill(); ctx.fillStyle = ink; ctx.font = FONT; ctx.textAlign = "center"; ctx.fillText(shortPrice(price), x + wide / 2, y + 4); ctx.restore();
     };
     // the account's average price for this stock
-    if (pos && pos.shares > 0) {
+    if (pos && pos.shares !== 0) {
       const avg = pos.cost / pos.shares;
       level(avg, muted, [1, 4]);
       if (inside(avg)) { ctx.save(); ctx.font = "11px -apple-system, Segoe UI, Roboto, sans-serif"; ctx.fillStyle = muted; ctx.textAlign = "right"; ctx.fillText(`${mine ? "your" : "its"} average ${money(avg)}`, g.w - g.padR - 4, g.Y(avg) - 4); ctx.restore(); }
@@ -6567,7 +6533,7 @@
         const b = deskBarAt(rows, kSize, x.time);
         if (b < 0) return;
         const m = at.get(b) || { buy: 0, sell: 0 };
-        m[x.side === "sell" ? "sell" : "buy"]++; at.set(b, m);
+        m[x.side === "sell" || x.side === "short" ? "sell" : "buy"]++; at.set(b, m);
       });
       const badge = (x, y, letter, color, ink) => {
         ctx.save(); ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = bg; ctx.stroke();
@@ -6710,66 +6676,219 @@
     demo = null; demoView = "mine"; ls.set("cn.demo", "null"); renderDemo(); tellDemo(); toast("Demo account erased");
   });
 
-  // ---- orders: Buy and Sell go through at the next real price -------------------
-  // The app cannot see the offers that wait in the real market (no free source gives them), but it
-  // can see the deals that were made: every candle is made of real deals. So Buy and Sell place an
-  // order that waits, and it goes through at the first deal made in the real market after it was
-  // placed: the opening price of the first one-minute candle that starts after that moment. When
-  // the one-minute candles do not reach back that far (the app was closed for over two hours), the
-  // 15-minute steps of the stock data are used the same way. While the market is closed the order
-  // waits for the opening. An order: { id, t, name, side, by, amount, shares, all, est, placed }.
-  const MAX_ORDERS = 10;
+  // ---- orders: like a broker's practice account (v12.0, 4 Dec 2026) -------------------------------
+  // The user: "the demo isnt that good" (prices slow or wrong, orders filling wrong, missing order types,
+  // not like a real broker). After a search of how the practice accounts of Interactive Brokers, Schwab
+  // (thinkorswim), Webull, TradingView and Alpaca work, the demo got their order types and fill rules, as
+  // far as the prices of real deals allow (every 15 seconds; no free source has the offers that wait in
+  // the market, the bid and the ask, so nothing pretends to know them):
+  //   Market     the first real price seen after the order was placed; while the market is closed, the
+  //              first price when it opens
+  //   Limit      buy at the limit or lower, sell (or short) at the limit or higher. It goes through when a
+  //              real price reaches the limit: at the limit, or at the better price when the price was
+  //              already past it when the order began to look (also after a jump at the opening)
+  //   Stop       when a real price reaches the stop it becomes a market order: that price (a jump past the
+  //              stop fills at the price after the jump, as at a real broker)
+  //   Trailing   (sell or cover) a stop that follows the highest price up (the lowest down for a short)
+  //              at a distance in %
+  //   Take profit and stop loss, on a buy or a short: two exit orders that start when it fills; when one
+  //              goes through, the other is cancelled (one cancels the other)
+  //   Today only ends at the close of the market day; Until cancelled lasts up to 90 days. No fees, no
+  //   partial fills, no slippage (the brokers' own practice accounts do not have them either).
+  // Short selling: stocks of $5 or more. Half of the short's value from your own money is held as a
+  // deposit (Reg T: 150% of the short's value, with the money from the sale). When the account is worth
+  // less than 30% of what is short plus 25% of what is held (FINRA rule 4210), the demo buys back the
+  // largest short at the price now: a margin call. No borrowing fee (practice accounts do not charge one).
+  // An order: { id, t, name, side: buy|sell|short|cover, type: market|limit|stop|trail, by: amount|shares,
+  //   amount, shares, all, limit, stop, trailPct, peak, trough, tif: day|gtc, placed, expires, until, seen,
+  //   est, tp, sl, oco, role: tp|sl, from: line|margin }. Orders from before v12.0 are market orders.
+  const MAX_ORDERS = 30, GTC_DAYS = 90, SHORT_MIN = 5, SHORT_DEPOSIT = 0.5, MAINT_SHORT = 0.3, MAINT_LONG = 0.25;
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const ordersOf = (t) => (demo && Array.isArray(demo.orders) ? demo.orders.filter((o) => !t || o.t === t) : []);
-  const orderWords = (o) => (o.side === "buy" ? "Buy " + (o.by === "amount" ? money(o.amount) + " of " : fmtShares(o.shares) + " shares of ")
-    : "Sell " + (o.all ? "all your " : fmtShares(o.shares) + " shares of ")) + (o.name || o.t);
-  function firstDealAfter(t, placed) {                      // { price, time } or null while there is none yet
-    const m0 = Math.ceil(placed / 60000);                    // candles start on whole minutes
-    const L = kLive[t];
-    if (L && L.m1 && L.m1.length && L.m1[0][0] < m0) {       // the one-minute candles reach back to the order
-      const r = L.m1.find((x) => x[0] >= m0);
-      return r ? { price: r[1], time: r[0] * 60000 } : null;
-    }
-    const st = listStock(t);
-    if (st && Array.isArray(st.week) && Array.isArray(st.week_c) && st.week.length === st.week_c.length) {
-      const k = st.week.findIndex((p) => p[0] >= m0);
-      if (k >= 0) return { price: st.week_c[k][0], time: st.week[k][0] * 60000 };
-    }
-    return null;
+  const SIDE_WORDS = { buy: ["Buy", "Bought", "buy"], sell: ["Sell", "Sold", "sell"], short: ["Short", "Shorted", "short"], cover: ["Cover", "Bought back", "buy back"] };
+  const TYPE_WORDS = { market: "Market", limit: "Limit", stop: "Stop", trail: "Trailing stop" };
+  function trailStop(o) {
+    const pct = (Number(o.trailPct) || 0) / 100;
+    return o.side === "cover" ? (o.trough || o.est) * (1 + pct) : (o.peak || o.est) * (1 - pct);
   }
-  function fillOrder(o, deal) {                              // carries the order out; returns the words for the note
-    const price = deal.price, st = listStock(o.t), name = (st && st.name) || o.name || o.t;
-    if (o.side === "buy") {
-      const want = o.by === "shares" ? o.shares * price : o.amount;
-      const shares = o.by === "shares" && want <= demo.cash ? o.shares : floor4(Math.min(want, demo.cash) / price);
-      const total = shares * price;
-      if (!(shares > 0) || total < 0.01) return `Your order to buy ${name} was dropped: no cash was left for it`;
-      const p = demo.pos[o.t] || (demo.pos[o.t] = { shares: 0, cost: 0, name, last: price });
-      p.shares = Math.round((p.shares + shares) * 1e6) / 1e6; p.cost = p.cost + total; demo.cash = Math.max(0, demo.cash - total);
-      demo.trades.push({ t: o.t, side: "buy", shares, price, total, gain: null, time: deal.time, order: true });
-      return `Your order bought ${fmtShares(shares)} ${o.t} at ${money(price)}`;
-    }
-    const p = demo.pos[o.t], own = p ? p.shares : 0;
-    if (!(own > 0)) return `Your order to sell ${name} was dropped: you hold none of it`;
-    let shares = o.all ? own : Math.min(o.shares, own);
-    if (Math.abs(shares - own) < 1e-6) shares = own;
-    const total = shares * price, part = p.cost * shares / own;
-    p.shares = Math.round((p.shares - shares) * 1e6) / 1e6; p.cost = Math.max(0, p.cost - part); demo.cash = demo.cash + total;
-    if (p.shares < 1e-6) delete demo.pos[o.t];
-    demo.trades.push({ t: o.t, side: "sell", shares, price, total, gain: total - part, time: deal.time, order: true });
-    return `Your order sold ${fmtShares(shares)} ${o.t} at ${money(price)}`;
+  const orderPrice = (o) => (o.type === "limit" ? o.limit : o.type === "stop" ? o.stop : o.type === "trail" ? trailStop(o) : null);
+  function orderWords(o) {                                    // "Buy $1,000 of Apple at $150.00 or less"
+    const name = o.name || o.t;
+    const qty = o.all ? (o.side === "cover" ? "back all your short " : "all your ") : o.by === "amount" ? money(o.amount) + " of " : fmtShares(o.shares) + " shares of ";
+    const verb = o.side === "cover" && o.all ? "Buy" : SIDE_WORDS[o.side][0];
+    const when = o.type === "limit" ? ` at ${money(o.limit)} or ${buyish(o.side) ? "less" : "more"}`
+      : o.type === "stop" ? ` if it ${buyish(o.side) ? "rises" : "falls"} to ${money(o.stop)}`
+      : o.type === "trail" ? ` if it ${o.side === "cover" ? "rises" : "falls"} ${o.trailPct}% from its ${o.side === "cover" ? "lowest" : "highest"} (now ${money(trailStop(o))})`
+      : " at the next price";
+    const exits = [o.tp > 0 ? "take profit " + money(o.tp) : "", o.sl > 0 ? "stop loss " + money(o.sl) : ""].filter(Boolean).join(", ");
+    return (o.role === "tp" ? "Take profit: " : o.role === "sl" ? "Stop loss: " : "") + verb + " " + qty + name + when + (exits ? ", then " + exits : "");
   }
-  function ordersSync() {                                    // carry out every order whose real price has arrived. True when something changed.
-    if (!ordersOf().length) return false;
-    const keep = [], said = [];
-    for (const o of demo.orders.slice().sort((a, b) => a.placed - b.placed)) {
-      const deal = firstDealAfter(o.t, o.placed);
-      if (deal) said.push(fillOrder(o, deal)); else keep.push(o);
+  const goodFor = (o) => (o.tif === "day" ? "today only" : o.expires ? "until cancelled (to " + new Date(o.expires).toLocaleDateString([], { day: "numeric", month: "short" }) + ")" : "");
+  // The close of the market day that is running at `ms`, or of the next one (a day order ends then).
+  function sessionEnd(ms) {
+    try {
+      const d0 = marketDay(ms);
+      let d = d0, k = 0;
+      if (!(d.trading && d0.mins < d.closes)) { do { k++; d = dayInfo(shiftDay(d0.day, k)); } while (!d.trading && k < 14); }
+      return ms - (ms % 60000) - d0.mins * 60000 + k * 86400000 + d.closes * 60000;
+    } catch { return ms + 86400000; }
+  }
+
+  // ---- the price, step by step ----
+  // The steps of the stock data and of the candles (lineSteps), and the 15-second prices seen while the
+  // app was open (kTicks), in order of time.
+  function orderSteps(s) {
+    const out = lineSteps(s);
+    for (const [w, p] of kTicks[s.ticker] || []) out.push({ time: w, a: w, b: w + 1, o: p, h: p, l: p, tick: true });
+    return out.sort((x, y) => x.a - y.a || x.b - y.b);
+  }
+  // The price an order goes through at in one step, or null. `first`: the first step it looks at.
+  function fillAt(o, c, first) {
+    const up = buyish(o.side), late = c.tick && !first;      // a 15-second price after an earlier one: the price passed the limit on its way there
+    if (o.type === "market") return c.o;
+    if (o.type === "limit") {
+      if (up) return c.l <= o.limit ? (late ? o.limit : Math.min(c.o, o.limit)) : null;
+      return c.h >= o.limit ? (late ? o.limit : Math.max(c.o, o.limit)) : null;
     }
-    if (!said.length) return false;
-    demo.orders = keep;
+    const stop = o.type === "trail" ? trailStop(o) : o.stop;
+    if (!(stop > 0)) return null;
+    if (up) return c.h >= stop ? (c.tick ? c.o : Math.max(c.o, stop)) : null;
+    return c.l <= stop ? (c.tick ? c.o : Math.min(c.o, stop)) : null;
+  }
+  function trailMove(o, c) {                                  // a trailing stop follows the highest (lowest) price
+    if (o.type !== "trail") return false;
+    if (o.side === "cover") { if (!(o.trough <= c.l)) { o.trough = c.l; return true; } return false; }
+    if (!(o.peak >= c.h)) { o.peak = c.h; return true; }
+    return false;
+  }
+
+  // ---- the account: buying power, deposits for shorts, margin ----
+  function posPrice(t) { const s = listStock(t), p = demo && demo.pos[t]; return (s && s.price) || (p && p.last) || 0; }
+  function heldFor(o) {                                       // the buying power a waiting order keeps aside
+    if (o.role) return 0;
+    const px = o.type === "limit" ? o.limit : o.type === "stop" ? o.stop : o.est || 0;
+    if (o.side === "buy") return o.by === "amount" ? o.amount : o.shares * px;
+    if (o.side === "short") return SHORT_DEPOSIT * (o.by === "amount" ? o.amount : o.shares * px);
+    return 0;
+  }
+  const heldCash = (except) => ordersOf().reduce((sum, o) => sum + (o.id === except ? 0 : heldFor(o) || 0), 0);
+  function acctNums(except) {                                 // your demo: long, short, value, what the shorts need, buying power
+    let long = 0, short = 0;
+    for (const t of Object.keys(demo.pos)) { const v = demo.pos[t].shares * posPrice(t); if (v >= 0) long += v; else short -= v; }
+    const equity = demo.cash + long - short, maint = MAINT_SHORT * short + MAINT_LONG * long;
+    return { long, short, equity, maint, cushion: equity - maint, power: Math.max(0, cents(demo.cash - (1 + SHORT_DEPOSIT) * short - heldCash(except))) };
+  }
+  const freeCash = () => acctNums().power;
+  // Shares that waiting orders already use. A take profit and a stop loss on the same shares count once.
+  function heldShares(t, side) {
+    const groups = new Map();
+    for (const o of ordersOf(t)) if (o.side === side && !o.all) groups.set(o.oco || o.id, Math.max(groups.get(o.oco || o.id) || 0, o.shares || 0));
+    return [...groups.values()].reduce((a, b) => a + b, 0);
+  }
+  const freeShares = (t) => { const p = demo.pos[t]; return p && p.shares > 0 ? Math.max(0, Math.round((p.shares - heldShares(t, "sell")) * 1e6) / 1e6) : 0; };
+  const freeShort = (t) => { const p = demo.pos[t]; return p && p.shares < 0 ? Math.max(0, Math.round((-p.shares - heldShares(t, "cover")) * 1e6) / 1e6) : 0; };
+
+  // ---- carrying an order out ----
+  // { ok, n, text } when it went through; { text } when it was dropped; { wait: true } when a line waits
+  // for shares to sell (as lines did before v12.0); `quiet`: an exit whose position is gone, no note.
+  function execute(o, price, time) {
+    const s = listStock(o.t), name = (s && s.name) || o.name || o.t, p = demo.pos[o.t], held = p ? p.shares : 0;
+    const how = o.from === "margin" ? "margin call" : o.role === "tp" ? "take profit" : o.role === "sl" ? "stop loss" : o.from === "line" ? "line" : o.type === "trail" ? "trailing stop" : o.type || "market";
+    let q;                                                    // shares: more (+) or fewer (−)
+    if (o.side === "buy" || o.side === "short") {
+      if (o.side === "buy" && held < 0) return { text: `Your order to buy ${name} was dropped: you are short it, so it has to be covered` };
+      if (o.side === "short" && held > 0) return { text: `Your order to short ${name} was dropped: you hold it, so sell it first` };
+      if (o.side === "short" && price < SHORT_MIN) return { text: `Your order to short ${name} was dropped: at ${money(price)} it is under $${SHORT_MIN}` };
+      const per = o.side === "buy" ? price : SHORT_DEPOSIT * price, power = acctNums(o.id).power;
+      let n = o.by === "amount" ? floor4(o.amount / price) : o.shares;
+      if (n * per > power + 0.005) n = floor4(power / per);
+      if (!(n > 0) || n * price < 0.01) return { text: `Your order to ${SIDE_WORDS[o.side][2]} ${name} was dropped: not enough buying power was left for it` };
+      q = o.side === "buy" ? n : -n;
+    } else {
+      const own = o.side === "sell" ? Math.max(0, held) : Math.max(0, -held);
+      if (!(own > 0)) {
+        if (o.from === "line" && !o.role) return { wait: true };
+        return { text: `Your order to ${SIDE_WORDS[o.side][2]} ${name} was dropped: you ${o.side === "sell" ? "hold none of it" : "are not short it"}`, quiet: !!o.role };
+      }
+      let n = o.all ? own : Math.min(o.shares, own);
+      if (Math.abs(n - own) < 1e-6) n = own;
+      q = o.side === "sell" ? -n : n;
+    }
+    const pos = demo.pos[o.t] || (demo.pos[o.t] = { shares: 0, cost: 0, name, last: price });
+    let gain = null;
+    if ((pos.shares >= 0 && q > 0) || (pos.shares <= 0 && q < 0)) pos.cost += q * price;     // opening or adding
+    else { const avg = pos.cost / pos.shares; gain = (price - avg) * -q; pos.cost += avg * q; }   // closing: the gain against the average price
+    pos.shares = Math.round((pos.shares + q) * 1e6) / 1e6; pos.last = price; pos.name = name;
+    demo.cash -= q * price;
+    if (Math.abs(pos.shares) < 1e-6) delete demo.pos[o.t];
+    const n = Math.abs(q);
+    demo.trades.push({ t: o.t, side: o.side, shares: n, price, total: n * price, gain, time, order: true, how });
+    return { ok: true, n, text: `${how === "line" ? "Your line" : how === "margin call" ? "Margin call: the demo" : "Your " + (how === "market" ? "order" : how)} ${SIDE_WORDS[o.side][1].toLowerCase()} ${fmtShares(n)} ${o.t} at ${money(price)}` };
+  }
+  function exitsFor(o, n, at) {                                // the take profit and stop loss of a buy or a short that filled
+    const side = o.side === "buy" ? "sell" : "cover", oco = newId();
+    const base = { t: o.t, name: o.name, side, by: "shares", shares: n, all: false, tif: "gtc", placed: at, until: at, expires: at + GTC_DAYS * 86400000, oco, est: o.est };
+    const out = [];
+    if (o.tp > 0) out.push(Object.assign({ id: newId(), type: "limit", limit: o.tp, role: "tp" }, base));
+    if (o.sl > 0) out.push(Object.assign({ id: newId(), type: "stop", stop: o.sl, role: "sl" }, base));
+    return out;
+  }
+  // Carry out every order that the real prices reached, in order of time. True when the account changed.
+  function ordersSync() {
+    if (!demo || !ordersOf().length || !stocks || !stocks.stocks) return false;
+    const now = Date.now(), events = [];
+    for (const o of demo.orders) {
+      const s = listStock(o.t);
+      if (!s) continue;                                       // off your list for now: it waits
+      if (!(o.until >= o.placed)) o.until = o.placed;
+      for (const c of orderSteps(s)) if (c.a >= o.placed && c.b > o.until && !(o.expires && c.a >= o.expires)) events.push({ o, c });
+    }
+    events.sort((x, y) => x.c.a - y.c.a || (buyish(x.o.side) ? 1 : 0) - (buyish(y.o.side) ? 1 : 0));   // at the same moment a sale goes first
+    const gone = new Set(), said = [], born = [];
+    let moved = false, changed = false, traded = false;
+    for (const { o, c } of events) {
+      if (gone.has(o.id)) continue;
+      const first = !o.seen, seen = Math.max(o.until, c.open ? c.a : c.b);      // a step still being made is looked at again next time
+      if (seen !== o.until) { o.until = seen; moved = true; }
+      const price = fillAt(o, c, first);
+      if (price == null) { if (first) { o.seen = true; moved = true; } if (trailMove(o, c)) moved = true; continue; }
+      const r = execute(o, price, c.tick ? c.a : c.time);
+      if (r.wait) { if (o.until < c.b) { o.until = c.b; moved = true; } continue; }
+      gone.add(o.id); changed = true;
+      if (!r.quiet) said.push(r.text);
+      if (o.oco && (r.ok || r.quiet)) for (const x of demo.orders) if (x.oco === o.oco && x.id !== o.id) gone.add(x.id);    // one cancels the other
+      if (r.ok) { traded = true; if (o.tp > 0 || o.sl > 0) born.push(...exitsFor(o, r.n, (c.tick ? c.a : c.b) + 1)); }
+    }
+    for (const o of demo.orders) if (!gone.has(o.id) && o.expires && now > o.expires + 5 * 60000) {        // a day order ends at the close; others after 90 days
+      gone.add(o.id); changed = true;
+      if (!o.role) said.push(`Your order to ${SIDE_WORDS[o.side][2]} ${o.name || o.t} (${TYPE_WORDS[o.type] || "Market"}, ${o.tif === "day" ? "today only" : "until cancelled"}) ended without going through`);
+    }
+    if (!moved && !changed && !born.length) return false;
+    demo.orders = demo.orders.filter((o) => !gone.has(o.id)).concat(born);
     if (demo.trades.length > 500) demo.trades = demo.trades.slice(-500);
     saveDemo();
-    toast(said.join(". ") + ".");
+    if (said.length) { if (traded) haptic(2); toast(said.join(". ") + "."); }
+    return changed || born.length > 0;
+  }
+  // A margin call: the account fell under what its shorts need, so the largest short is bought back at the
+  // price now, again while it is still under. Only with live prices.
+  function marginSync() {
+    if (!demo || !Object.values(demo.pos).some((p) => p.shares < 0) || !pricesLive().ok) return false;
+    const said = [];
+    for (let k = 0; k < 20; k++) {
+      const m = acctNums();
+      if (!(m.short > 0) || m.equity >= m.maint) break;
+      const t = Object.keys(demo.pos).filter((x) => demo.pos[x].shares < 0).sort((x, y) => demo.pos[x].shares * posPrice(x) - demo.pos[y].shares * posPrice(y))[0];
+      const price = posPrice(t);
+      if (!t || !(price > 0)) break;
+      const r = execute({ id: "margin", t, side: "cover", all: true, type: "market", from: "margin" }, price, Date.now());
+      if (!r.ok) break;
+      demo.orders = ordersOf().filter((o) => !(o.t === t && o.side === "cover"));
+      said.push(r.text);
+    }
+    if (!said.length) return false;
+    saveDemo(); haptic(2);
+    toast(said.join(". ") + ". Your account fell under what your shorts need.");
     return true;
   }
   function afterTrade() {                                    // the screens that show the account
@@ -6778,16 +6897,20 @@
     refreshDesk();
     if (!$("trade").hidden) renderTrade();
   }
-  // While an order waits: every few seconds see whether its stock's newest minute has arrived.
+  // While an order waits: every few seconds, fetch what is due for its stock (its one-minute candles), so
+  // an order also goes through on prices from while the app was closed.
   let oBusy = false, oStocksAt = 0;
   async function ordersTick() {
-    if (oBusy || document.hidden || !ordersOf().length) return;
+    if (oBusy || document.hidden || !demo) return;
+    const shorts = Object.values(demo.pos).some((p) => p.shares < 0);
+    if (!ordersOf().length && !shorts) return;
     oBusy = true;
     try {
-      await Promise.all([...new Set(demo.orders.map((o) => o.t))].map((t) => liveLoad(t)));
+      await Promise.all([...new Set(ordersOf().map((o) => o.t))].map((t) => liveLoad(t)));
       // the stock data is the fallback: keep it fresh when no open screen does that already
       if (marketOpen() && $("demo").hidden && $("desk").hidden && Date.now() - oStocksAt > 60000) { oStocksAt = Date.now(); await loadStocks(true); }
-      if (ordersSync()) afterTrade();
+      const a = ordersSync(), b = marginSync();
+      if (a || b) afterTrade();
     } finally { oBusy = false; }
   }
   setInterval(ordersTick, 5000);
@@ -6795,22 +6918,32 @@
   function demoOrdersHtml() {                                // the waiting orders, at the top of My demo
     const list = ordersOf();
     if (!list.length) return "";
-    const when = marketOpen() ? "goes through at the next real price, within two or three minutes" : "goes through at the first real price when the market opens";
-    return `<div class="ighead">Orders waiting</div>` + list.map((o) => `<div class="drow flat"><div class="mid"><div class="nm">${esc(orderWords(o))}</div>
-      <div class="sub">placed ${fmtWhen(o.placed)} · ${when}</div></div><div class="px"><button type="button" class="ghost small" data-order="${esc(o.id)}">Cancel</button></div></div>`).join("");
+    return `<div class="ighead">Your orders (${list.length})</div>` + list.map((o) => `<div class="drow flat"><div class="mid"><div class="nm">${esc(orderWords(o))}</div>
+      <div class="sub">${esc(TYPE_WORDS[o.type] || "Market")} · ${esc(goodFor(o) || (marketOpen() ? "goes through in about 15 to 30 seconds" : "goes through when the market opens"))} · placed ${fmtWhen(o.placed)}</div></div><div class="px"><button type="button" class="ghost small" data-order="${esc(o.id)}">Cancel</button></div></div>`).join("");
   }
   function wireOrders(root) {
     root.querySelectorAll("[data-order]").forEach((b) => b.onclick = () => {
       demo.orders = ordersOf().filter((o) => o.id !== b.dataset.order); saveDemo(); afterTrade(); toast("Order cancelled");
     });
   }
-  // What the waiting orders already use: that cash and those shares cannot be ordered twice.
-  const heldCash = () => ordersOf().reduce((sum, o) => sum + (o.side === "buy" ? (o.by === "shares" ? o.shares * o.est : o.amount) : 0), 0);
-  const heldShares = (t) => ordersOf(t).reduce((sum, o) => sum + (o.side === "sell" ? o.shares : 0), 0);
-  const freeCash = () => Math.max(0, cents(demo.cash - heldCash()));
-  const freeShares = (t) => { const p = demo.pos[t]; return p ? Math.max(0, Math.round((p.shares - heldShares(t)) * 1e6) / 1e6) : 0; };
+  const orderLevels = (t) => ordersOf(t).filter((o) => orderPrice(o) > 0).map((o) => ({ price: orderPrice(o), color: buyish(o.side) ? themeColour("--ok") : themeColour("--danger"),
+    label: `${o.role === "tp" ? "Take profit" : o.role === "sl" ? "Stop loss" : (TYPE_WORDS[o.type] || "") + " " + SIDE_WORDS[o.side][2]} at ${money(orderPrice(o))}` }));
 
-  async function openTrade(t, side) {
+  // ---- the order ticket ----
+  // Buy, Sell, Short or Cover; Market, Limit, Stop or Trailing; dollars or shares; Today only or Until
+  // cancelled; a take profit and a stop loss on a buy or a short. Then a review, and Place order.
+  let tradeType = "market", tradeTif = "day", tradeBy = "amount", tradeExits = false, tradeReview = false, tradeLine = false;
+  const typeForPrice = (side, at, now) => ((at > now) === buyish(side) ? "stop" : "limit");     // a drawn price: which order waits for it
+  function sidesFor(t) {                                     // why Buy, Sell, Short or Cover can not be pressed now ("" when it can)
+    const p = demo.pos[t], s = stockOf(t), held = p ? p.shares : 0;
+    return {
+      buy: held < 0 ? "You are short this stock. Cover it first." : "",
+      sell: freeShares(t) > 0 ? "" : held > 0 ? "Your shares are all in waiting orders." : "You hold none of it.",
+      short: held > 0 ? "You hold this stock. Sell it before you short it." : s && s.price < SHORT_MIN ? `Short selling is for stocks of $${SHORT_MIN} or more.` : "",
+      cover: freeShort(t) > 0 ? "" : "You are not short this stock.",
+    };
+  }
+  async function openTrade(t, side, at) {
     if (!demo || demoView !== "mine") return;                 // only your own account trades by hand
     let live = pricesLive();
     if (!live.ok && navigator.onLine !== false) {             // maybe newer prices are one download away: try once
@@ -6819,77 +6952,193 @@
       if (!$("demo").hidden) renderDemo();
     }
     if (!live.ok) { toast(live.why + " Trading is paused until they are."); return; }
-    if (!demoPrice(t).live) { toast("No current price. Add " + t + " back to your list in Charts to sell it."); return; }
-    tradeT = t; tradeSide = side || "buy";
-    $("tAmount").value = ""; $("tShares").value = "";
+    if (!demoPrice(t).live) { toast("No current price. Add " + t + " back to your list in Charts to trade it."); return; }
+    tradeT = t;
+    const can = sidesFor(t);
+    side = side || "buy";
+    if (side === "sell" && can.sell && !can.cover) side = "cover";
+    if (can[side]) side = ["buy", "short", "sell", "cover"].find((x) => !can[x]) || "buy";
+    tradeSide = side; tradeExits = false; tradeReview = false; tradeLine = at > 0;
+    ["tAmount", "tShares", "tPrice", "tTp", "tSl"].forEach((id) => { $(id).value = ""; });
+    if (at > 0) { $("tPrice").value = Number(at).toFixed(2); tradeType = typeForPrice(side, at, stockOf(t).price); tradeTif = "gtc"; }
+    else { tradeType = "market"; tradeTif = "day"; }
+    tradeBy = "amount";
     renderTrade();
     freshStart($("trade"));
     $("trade").hidden = false; $("tradeBg").hidden = false; $("trade").scrollTop = 0;
   }
-  function closeTrade() { $("tAmount").blur(); $("tShares").blur(); $("trade").hidden = true; $("tradeBg").hidden = true; }
-  let tradeBy = "amount";                                    // the box typed in last: a buy order keeps that number
+  function openOrderAt(t, price) {                           // a price drawn on a chart: an order that waits for it
+    if (!demo) return;
+    if (ordersOf().length >= MAX_ORDERS) { toast("You have " + MAX_ORDERS + " orders waiting already. Cancel one first."); return; }
+    const p = demo.pos[t], held = p ? p.shares : 0;
+    openTrade(t, held > 0 ? "sell" : held < 0 ? "cover" : "buy", price);
+  }
+  function closeTrade() { ["tAmount", "tShares", "tPrice", "tTp", "tSl"].forEach((id) => $(id).blur()); $("trade").hidden = true; $("tradeBg").hidden = true; }
+  function tradePx() {                                       // the price the ticket counts with: yours (limit, stop) or the price now
+    const s = stockOf(tradeT), v = parseFloat($("tPrice").value);
+    return (tradeType === "limit" || tradeType === "stop") && v > 0 ? v : s ? s.price : 0;
+  }
+  function typeNote() {
+    if (tradeType === "market") return marketOpen() ? "Goes through at the next real price, in about 15 to 30 seconds." : "The market is closed: it goes through at the first price when it opens.";
+    const w = {
+      limit: { buy: "Buys only at your price or lower.", sell: "Sells only at your price or higher.", short: "Shorts only at your price or higher.", cover: "Buys back only at your price or lower." },
+      stop: { buy: "Buys when the price rises to your stop.", sell: "A stop loss: sells when the price falls to your stop.", short: "Shorts when the price falls to your stop.", cover: "A stop loss for a short: buys back when the price rises to your stop." },
+      trail: { sell: "A stop loss that follows the price up: it sells when the price falls this % from its highest point.", cover: "A stop loss that follows the price down: it buys back when the price rises this % from its lowest point." },
+    };
+    return (w[tradeType] || {})[tradeSide] || "";
+  }
   function renderTrade() {
     const s = stockOf(tradeT);
-    if (!s) return;
-    const own = freeShares(tradeT), cash = freeCash(), held = ordersOf().length > 0;
-    if (tradeSide === "sell" && !(own > 0)) tradeSide = "buy";
+    if (!s || !demo) return;
+    const can = sidesFor(tradeT), m = acctNums(), p = demo.pos[tradeT], held = p ? p.shares : 0;
+    if (can[tradeSide]) tradeSide = ["buy", "short", "sell", "cover"].find((x) => !can[x]) || "buy";
+    if (tradeType === "trail" && (tradeSide === "buy" || tradeSide === "short")) tradeType = "stop";
+    if (tradeType === "market") tradeTif = "day";
     $("tradeTitle").textContent = `${s.name} (${s.ticker})`;
-    $("tradeInfo").innerHTML = `<b>${money(s.price)}</b> per share now`
-      + `<br>` + (marketOpen()
-        ? `Your order goes through at the <b>next real price</b>: the first deal made in the real market after you press the button. That takes two or three minutes.`
-        : `${closedWords().replace("Market closed", "The market is closed")} now. Your order waits, and goes through at the <b>first real price when the market opens</b>.`)
-      + `<br>You have ${money(cash)} in cash` + (own > 0 ? ` and ${fmtShares(own)} shares, worth about ${money(own * s.price)}` : "") + (held ? ", not counting what your waiting orders use" : "") + ".";
-    $("tradeSide").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.side === tradeSide); b.disabled = b.dataset.side === "sell" && !(own > 0); });
-    $("tradeQuick").innerHTML = [25, 50, 100].map((n) => `<button type="button" class="chip" data-part="${n}">${n === 100 ? (tradeSide === "buy" ? "All my cash" : "All my shares") : n + "%"}</button>`).join("");
+    $("tradeInfo").innerHTML = `<b>${money(s.price)}</b> per share now<br>Buying power ${money(m.power)}`
+      + (held > 0 ? ` · you hold ${fmtShares(held)} shares` : held < 0 ? ` · you are short ${fmtShares(-held)} shares` : "");
+    $("tradeSide").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.side === tradeSide); b.disabled = !!can[b.dataset.side]; b.title = can[b.dataset.side] || ""; });
+    $("tradeType").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.type === tradeType); b.disabled = b.dataset.type === "trail" && (tradeSide === "buy" || tradeSide === "short"); });
+    $("tradeTypeNote").textContent = typeNote();
+    $("tPriceBox").hidden = tradeType === "market";
+    $("tPriceLabel").textContent = tradeType === "limit" ? "Limit price ($)" : tradeType === "stop" ? "Stop price ($)" : "Trail (%)";
+    $("tradeTif").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.tif === tradeTif); b.disabled = b.dataset.tif === "gtc" && tradeType === "market"; });
+    const entry = tradeSide === "buy" || tradeSide === "short";
+    $("tradeQuick").innerHTML = [25, 50, 100].map((n) => `<button type="button" class="chip" data-part="${n}">${n < 100 ? n + "%" : entry ? "All my buying power" : "All of them"}</button>`).join("");
     $("tradeQuick").querySelectorAll("button").forEach((b) => b.onclick = () => fillPart(Number(b.dataset.part)));
-    $("tradeGo").textContent = tradeSide === "buy" ? "Buy" : "Sell";
+    $("tExitsBox").hidden = !entry;
+    $("tExitsBtn").textContent = tradeExits ? "Remove take profit and stop loss" : "Add take profit and stop loss";
+    $("tExits").hidden = !(entry && tradeExits);
+    $("tradeEditBox").hidden = tradeReview; $("tradeReviewBox").hidden = !tradeReview;
     renderAfter();
   }
   function fillPart(n) {
-    const s = stockOf(tradeT), own = freeShares(tradeT);
-    if (!s) return;
-    const shares = tradeSide === "buy" ? floor4(freeCash() * n / 100 / s.price) : (n === 100 ? own : floor4(own * n / 100));
-    $("tShares").value = shares > 0 ? shares : ""; $("tAmount").value = shares > 0 ? cents(shares * s.price).toFixed(2) : "";
-    tradeBy = tradeSide === "buy" ? "amount" : "shares";
+    const px = tradePx(), m = acctNums();
+    if (!(px > 0)) return;
+    const shares = tradeSide === "buy" ? floor4(m.power * n / 100 / px)
+      : tradeSide === "short" ? floor4(m.power / SHORT_DEPOSIT * n / 100 / px)
+      : (() => { const own = tradeSide === "sell" ? freeShares(tradeT) : freeShort(tradeT); return n === 100 ? own : floor4(own * n / 100); })();
+    $("tShares").value = shares > 0 ? shares : ""; $("tAmount").value = shares > 0 ? cents(shares * px).toFixed(2) : "";
+    tradeBy = tradeSide === "buy" || tradeSide === "short" ? "amount" : "shares";
     renderAfter();
   }
   function readTrade() {
-    const s = stockOf(tradeT), p = demo.pos[tradeT], own = freeShares(tradeT), cash = freeCash();
+    const s = stockOf(tradeT);
+    if (!s) return { error: "This stock is not on your list any more" };
+    const now = s.price, side = tradeSide, type = tradeType, m = acctNums(), v = parseFloat($("tPrice").value);
+    let limit = null, stop = null, trailPct = null;
+    if (type === "limit") { if (!(v > 0)) return { error: "Enter your limit price" }; limit = cents(v); }
+    if (type === "stop") {
+      if (!(v > 0)) return { error: "Enter the stop price" };
+      stop = cents(v);
+      if (buyish(side) && stop <= now) return { error: `A stop to ${SIDE_WORDS[side][2]} has to be above the price now (${money(now)}). For a lower price, use Limit.` };
+      if (!buyish(side) && stop >= now) return { error: `A stop to ${side} has to be below the price now (${money(now)}). For a higher price, use Limit.` };
+    }
+    if (type === "trail") { if (!(v >= 0.1 && v <= 50)) return { error: "Enter how far, in %: between 0.1 and 50" }; trailPct = Math.round(v * 100) / 100; }
+    const px = limit || stop || now;
     let shares = parseFloat($("tShares").value);
-    if (!s || !(shares > 0)) return { empty: !$("tShares").value && !$("tAmount").value, error: "Enter an amount or a number of shares" };
-    const all = tradeSide === "sell" && Math.abs(shares - own) < 1e-6;
+    if (!(shares > 0)) return { empty: !$("tShares").value && !$("tAmount").value, error: "Enter an amount or a number of shares" };
+    const own = side === "sell" ? freeShares(tradeT) : side === "cover" ? freeShort(tradeT) : 0;
+    const all = (side === "sell" || side === "cover") && Math.abs(shares - own) < 1e-6;
     if (all) shares = own;
-    const total = shares * s.price;
+    const total = shares * px;
     if (total < 0.01) return { error: "That is less than one cent" };
-    if (tradeSide === "buy" && total > cash + 0.005) return { error: `You only have ${money(cash)} in cash` };
-    if (tradeSide === "sell" && shares > own) return { error: `You only have ${fmtShares(own)} shares` };
-    return { s, shares, total, all, part: tradeSide === "sell" && p ? p.cost * shares / p.shares : 0 };
+    if (side === "buy" && total > m.power + 0.005) return { error: `You can buy for ${money(m.power)} at most: your buying power` };
+    if (side === "short" && px < SHORT_MIN) return { error: `Short selling is for stocks of $${SHORT_MIN} or more` };
+    if (side === "short" && SHORT_DEPOSIT * total > m.power + 0.005) return { error: `A short holds half of its value from your money as a deposit. You can short up to ${money(m.power / SHORT_DEPOSIT)}.` };
+    if ((side === "sell" || side === "cover") && shares > own + 1e-6) return { error: `You can ${side === "sell" ? "sell" : "buy back"} ${fmtShares(own)} shares at most${heldShares(tradeT, side) > 0 ? " (the rest are in waiting orders)" : ""}` };
+    let tp = null, sl = null;
+    if (tradeExits && (side === "buy" || side === "short")) {
+      const a = parseFloat($("tTp").value), b = parseFloat($("tSl").value), up = side === "buy";
+      if (a > 0) tp = cents(a);
+      if (b > 0) sl = cents(b);
+      if (!tp && !sl) return { error: "Enter a take profit price, a stop loss price, or both" };
+      if (tp && (up ? tp <= px : tp >= px)) return { error: `Take profit has to be ${up ? "above" : "below"} ${money(px)}, the price you ${up ? "buy" : "short"} at` };
+      if (sl && (up ? sl >= px : sl <= px)) return { error: `Stop loss has to be ${up ? "below" : "above"} ${money(px)}, the price you ${up ? "buy" : "short"} at` };
+    }
+    return { s, side, type, limit, stop, trailPct, shares, total, all, px, tp, sl, tif: type === "market" ? "day" : tradeTif, power: m.power };
   }
   function renderAfter() {
     const r = readTrade(), el = $("tradeAfter");
     el.classList.toggle("bad", !!r.error && !r.empty);
-    el.textContent = r.error ? (r.empty ? "" : r.error)
-      : tradeSide === "buy" ? `Cash left after buying: about ${money(Math.max(0, freeCash() - r.total))}`
-      : `At the price now you would get about ${money(r.total)} · ${r.total - r.part >= 0 ? "gain" : "loss"} on these shares: about ${signed(r.total - r.part)}`;
+    if (r.error) { el.textContent = r.empty ? "" : r.error; return; }
+    const p = demo.pos[tradeT], avg = p && p.shares ? p.cost / p.shares : 0;
+    el.textContent = r.side === "buy" ? `Buying power left: about ${money(Math.max(0, r.power - r.total))}`
+      : r.side === "short" ? `Deposit held: ${money(SHORT_DEPOSIT * r.total)} · buying power left: about ${money(Math.max(0, r.power - SHORT_DEPOSIT * r.total))}`
+      : r.side === "sell" ? `You would get about ${money(r.total)} · ${(r.px - avg) * r.shares >= 0 ? "gain" : "loss"} on these shares: about ${signed((r.px - avg) * r.shares)}`
+      : `It would cost about ${money(r.total)} · ${(avg - r.px) * r.shares >= 0 ? "gain" : "loss"} on this short: about ${signed((avg - r.px) * r.shares)}`;
   }
-  $("tAmount").addEventListener("input", () => { const s = stockOf(tradeT), a = parseFloat($("tAmount").value); $("tShares").value = s && a > 0 ? floor4(a / s.price) : ""; tradeBy = "amount"; renderAfter(); });
-  $("tShares").addEventListener("input", () => { const s = stockOf(tradeT), n = parseFloat($("tShares").value); $("tAmount").value = s && n > 0 ? cents(n * s.price).toFixed(2) : ""; tradeBy = "shares"; renderAfter(); });
-  $("tradeSide").querySelectorAll("button").forEach((b) => b.onclick = () => { tradeSide = b.dataset.side; $("tAmount").value = ""; $("tShares").value = ""; renderTrade(); });
+  function reviewHtml(r) {
+    const rows = [["Order", `${SIDE_WORDS[r.side][0]} ${r.s.ticker}`], ["Type", TYPE_WORDS[r.type] + (r.type === "trail" ? " " + r.trailPct + "%" : "")]];
+    if (r.limit) rows.push(["Limit price", money(r.limit)]);
+    if (r.stop) rows.push(["Stop price", money(r.stop)]);
+    rows.push(["Shares", (r.all ? "all, " : "") + fmtShares(r.shares)]);
+    rows.push([buyish(r.side) ? "Estimated cost" : "Estimated money in", money(r.total)]);
+    if (r.side === "short") rows.push(["Deposit held", money(SHORT_DEPOSIT * r.total)]);
+    if (r.tp) rows.push(["Take profit at", money(r.tp)]);
+    if (r.sl) rows.push(["Stop loss at", money(r.sl)]);
+    rows.push(["Good for", r.tif === "day" ? "Today only" : `Until cancelled (up to ${GTC_DAYS} days)`]);
+    if (r.side === "buy" || r.side === "short") rows.push(["Buying power after", money(Math.max(0, r.power - (r.side === "buy" ? 1 : SHORT_DEPOSIT) * r.total))]);
+    return rows.map(([k, v]) => `<div class="rv"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join("");
+  }
+  const reviewNote = (r) => (r.type === "market" ? "Estimated at the price now. A market order goes through at the next real price, which can be a little different."
+    : r.type === "limit" ? "It goes through only at your price or better, if the real price gets there."
+    : "When a real price reaches the stop, it goes through at that price: after a jump, past your stop.")
+    + (r.side === "short" ? " If the price rises so far that your account falls under what the short needs, the demo buys it back by itself (a margin call)." : "");
+  $("tAmount").addEventListener("input", () => { const px = tradePx(), a = parseFloat($("tAmount").value); $("tShares").value = px > 0 && a > 0 ? floor4(a / px) : ""; tradeBy = "amount"; renderAfter(); });
+  $("tShares").addEventListener("input", () => { const px = tradePx(), n = parseFloat($("tShares").value); $("tAmount").value = px > 0 && n > 0 ? cents(n * px).toFixed(2) : ""; tradeBy = "shares"; renderAfter(); });
+  $("tPrice").addEventListener("input", () => {               // the price changes what an amount buys
+    const px = tradePx();
+    if (px > 0 && tradeBy === "amount" && parseFloat($("tAmount").value) > 0) $("tShares").value = floor4(parseFloat($("tAmount").value) / px);
+    else if (px > 0 && parseFloat($("tShares").value) > 0) $("tAmount").value = cents(parseFloat($("tShares").value) * px).toFixed(2);
+    renderAfter();
+  });
+  ["tTp", "tSl"].forEach((id) => $(id).addEventListener("input", renderAfter));
+  $("tradeSide").querySelectorAll("button").forEach((b) => b.onclick = () => {
+    tradeSide = b.dataset.side; $("tAmount").value = ""; $("tShares").value = "";
+    const at = parseFloat($("tPrice").value), s = stockOf(tradeT);
+    if (tradeLine && at > 0 && s && (tradeType === "limit" || tradeType === "stop")) tradeType = typeForPrice(tradeSide, at, s.price);
+    renderTrade();
+  });
+  $("tradeType").querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const was = tradeType; tradeType = b.dataset.type;
+    if (was === "market" && tradeType !== "market") tradeTif = "gtc";
+    if ((was === "trail") !== (tradeType === "trail")) $("tPrice").value = tradeType === "trail" ? "5" : "";
+    renderTrade();
+  });
+  $("tradeTif").querySelectorAll("button").forEach((b) => b.onclick = () => { if (!b.disabled) { tradeTif = b.dataset.tif; renderTrade(); } });
+  $("tExitsBtn").onclick = () => { tradeExits = !tradeExits; if (!tradeExits) { $("tTp").value = ""; $("tSl").value = ""; } renderTrade(); };
+  $("tradeEdit").onclick = () => { tradeReview = false; renderTrade(); };
   $("tradeForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const live = pricesLive();                               // the sheet may have stood open while the prices went old
     if (!live.ok) { toast(live.why + " Trading is paused until they are."); tradeSwipe.out(); if (!$("demo").hidden) renderDemo(); return; }
     const r = readTrade();
-    if (r.error) { toast(r.error); return; }
+    if (r.error) { toast(r.error); if (tradeReview) { tradeReview = false; renderTrade(); } return; }
+    if (!tradeReview) {                                      // first the review, then Place order
+      $("tradeReview").innerHTML = reviewHtml(r); $("tradeReviewNote").textContent = reviewNote(r);
+      tradeReview = true; renderTrade(); $("trade").scrollTop = 0;
+      return;
+    }
     if (ordersOf().length >= MAX_ORDERS) { toast("You have " + MAX_ORDERS + " orders waiting already. Cancel one first."); return; }
-    // Nothing is bought or sold yet: the order waits for the next real price (ordersSync).
-    const buy = tradeSide === "buy", typed = parseFloat($("tAmount").value);
-    const byAmount = buy && tradeBy === "amount" && typed > 0;
+    const typed = parseFloat($("tAmount").value), entry = r.side === "buy" || r.side === "short";
+    const byAmount = entry && tradeBy === "amount" && typed > 0, now = Date.now();
+    const cap = r.side === "buy" ? r.power : r.power / SHORT_DEPOSIT;
+    const o = { id: newId(), t: tradeT, name: r.s.name, side: r.side, type: r.type, by: byAmount ? "amount" : "shares",
+      amount: byAmount ? Math.min(typed, cap) : cents(r.total), shares: r.shares, all: !!r.all, est: r.s.price,
+      tif: r.tif, placed: now, until: now, expires: r.tif === "day" ? sessionEnd(now) : now + GTC_DAYS * 86400000 };
+    if (r.limit) o.limit = r.limit;
+    if (r.stop) o.stop = r.stop;
+    if (r.trailPct) { o.trailPct = r.trailPct; o.peak = o.trough = r.s.price; }
+    if (r.tp) o.tp = r.tp;
+    if (r.sl) o.sl = r.sl;
+    if (tradeLine) o.from = "line";
     if (!Array.isArray(demo.orders)) demo.orders = [];
-    demo.orders.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: tradeT, name: r.s.name, side: tradeSide,
-      by: byAmount ? "amount" : "shares", amount: byAmount ? Math.min(typed, freeCash()) : cents(r.total), shares: r.shares, all: !!r.all, est: r.s.price, placed: Date.now() });
+    demo.orders.push(o);
     saveDemo(); afterTrade();
-    toast(marketOpen() ? `Order placed. It ${buy ? "buys" : "sells"} at the next real price, in two or three minutes.` : `Order placed. It ${buy ? "buys" : "sells"} at the first real price when the market opens.`);
+    const does = { buy: "buys", sell: "sells", short: "shorts", cover: "buys back" }[r.side];
+    toast(r.type === "market" ? (marketOpen() ? `Order placed. It ${does} at the next real price, in about 15 to 30 seconds.` : `Order placed. It ${does} at the first real price when the market opens.`)
+      : "Order placed. It waits for the price: you can see it in your orders and on the candles chart.");
     tradeSwipe.out();
     ordersTick();
   });

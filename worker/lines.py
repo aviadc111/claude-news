@@ -9,6 +9,7 @@ tells the checker where the lines are, and nothing more about the account:
     {"type": "lines", "lines": [{"id", "t", "side", "dir", "price", "until", "created"}], "own": [tickers], "cash": bool}
 
     side     "buy" or "sell"            dir    "above" (the price has to rise to it) or "below"
+    act      (app v12.0) "buy", "sell", "short" or "cover": what the order does; kind "order" (else "line")
     until    milliseconds: the price has been followed up to here
     created  milliseconds: when the line was drawn (0 from an app older than v10.4)
     own    the stocks with a Sell line that the demo holds (a Sell line waits while it holds none)
@@ -36,6 +37,7 @@ LINES_ENC = os.path.join(cn.DATA_DIR, "lines.enc")
 MAX_LINES = 20
 ID_RE = re.compile(r"^[a-z0-9]{1,24}$")
 TICKER_RE = re.compile(r"^[A-Z0-9.\-=^]{1,12}$")
+ACTS = {"buy": "bought", "sell": "sold", "short": "shorted", "cover": "bought back"}       # app v12.0: orders at a price
 
 
 def empty():
@@ -63,7 +65,8 @@ def clean(payload):
         try:
             line = {"id": str(L["id"]), "t": str(L["t"]).upper(), "side": L["side"], "dir": L["dir"],
                     "price": round(float(L["price"]), 4), "until": int(L["until"]),
-                    "created": max(0, int(L.get("created") or 0))}
+                    "created": max(0, int(L.get("created") or 0)),
+                    "act": L.get("act") if L.get("act") in ACTS else None, "kind": "order" if L.get("kind") == "order" else "line"}
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
         if (ID_RE.match(line["id"]) and TICKER_RE.match(line["t"]) and line["side"] in ("buy", "sell")
@@ -135,7 +138,9 @@ def check(state, results):
             continue
         price = max(o, L["price"]) if above else min(o, L["price"])
         cash = state["cash"]
-        if L["side"] == "sell":
+        if L.get("act") in ("short", "cover"):
+            pass                                             # a short or a cover does not wait for shares the demo holds
+        elif L["side"] == "sell":
             if L["t"] not in own:
                 L["until"] = max(L["until"], b)              # nothing to sell yet: keep waiting, for the next time the price comes here
                 continue
@@ -156,6 +161,17 @@ def message(f):
     """(title, body) for one reached line. No amounts: the message shows on the lock screen."""
     L, name = f["line"], f["name"]
     way = "rose" if L["dir"] == "above" else "fell"
+    if L.get("kind") == "order":                             # app v12.0: an order at a price (a limit or a stop)
+        if abs(f["price"] - L["price"]) >= 0.005:
+            where = f"{way} past your price of ${L['price']:,.2f} and opened at ${f['price']:,.2f}"
+        else:
+            where = f"{way} to your price of ${L['price']:,.2f}"
+        act = L.get("act") or L["side"]
+        if L["side"] == "sell" or act in ("short", "cover") or f["cash"]:
+            title, did = f"Your order {ACTS.get(act, 'traded')} {name}", "Your demo's order goes through there."
+        else:
+            title, did = f"Your order on {name} was reached", "Your demo had no buying power, so nothing was bought."
+        return title, f"{name} ({L['t']}) {where}. {did}\nTap to open your demo."
     if abs(f["price"] - L["price"]) >= 0.005:
         where = f"{way} past your line at ${L['price']:,.2f} and opened at ${f['price']:,.2f}"
     else:

@@ -24,7 +24,9 @@ newer one carries on. A run also ends by itself after MAX_HOURS, which is under 
 Every check: fetch the newest data files, run worker/run.py, commit data/ if it changed.
 
 Candles for the app's candles window (worker/live.py) are published after every check, and also
-once a minute between the checks while the US market is open (09:30 to 16:05 New York time).
+once a minute between the checks while the US market is open (09:30 to 16:05 New York time). In
+between, every 15 seconds, only the newest prices (live.py --quick, 4 Dec 2026): the demo's orders
+go through at them.
 
     python worker/loop.py            used by the workflow
     python worker/loop.py --once     one check, then end
@@ -59,7 +61,8 @@ LISTEN_SECONDS = 40               # one listening connection; a new one follows 
 MAX_EARLY_CHECKS = 80             # per run, so a flood of changes cannot keep the job checking nonstop
 LIVE_FROM = dt.time(9, 30)        # minute candles are published once a minute between these New York times
 LIVE_UNTIL = dt.time(16, 5)
-LIVE_OFFSET_SECONDS = 35          # late in the minute: the app fetches a minute's file just after that minute ends
+LIVE_OFFSET_SECONDS = 31          # late in the minute: the app fetches a minute's file just after that minute ends
+QUICK_SECONDS = (1, 16, 46)       # the other quarters of the minute: only the newest prices (live.py --quick)
 
 
 def utc_now():
@@ -113,6 +116,28 @@ def next_minute(now):
     return t
 
 
+def next_live(now):
+    """(moment, full): the next moment to publish at, and whether it is the full minute publish."""
+    best = None
+    for sec in (LIVE_OFFSET_SECONDS,) + QUICK_SECONDS:
+        t = now.replace(second=sec, microsecond=0)
+        while t <= now:
+            t += dt.timedelta(minutes=1)
+        if best is None or t < best[0]:
+            best = (t, sec == LIVE_OFFSET_SECONDS)
+    return best
+
+
+def run_quick(dry):
+    """Publish only the newest prices. Whatever goes wrong there, the checks go on."""
+    try:
+        cmd = [sys.executable, os.path.join(HERE, "live.py"), "--quick"] + (["--dry"] if dry else [])
+        return subprocess.run(cmd, cwd=ROOT, timeout=30).returncode
+    except Exception as e:
+        print("quick prices skipped:", type(e).__name__, flush=True)
+        return 1
+
+
 def run_live(dry):
     """Publish the candles for the app's candles window. Whatever goes wrong there, the checks go on."""
     try:
@@ -123,20 +148,22 @@ def run_live(dry):
         return 1
 
 
-def wait_with_live(url, since, tick, dry, wait=None, live=None, now=utc_now, due=live_due):
+def wait_with_live(url, since, tick, dry, wait=None, live=None, now=utc_now, due=live_due, quick=None):
     """Wait until `tick`, listening for a change made in the app (returned at once, like
-    wait_for_change). On every minute of market hours in between, the minute candles are published."""
-    wait, live = wait or wait_for_change, live or run_live
+    wait_for_change). On every minute of market hours in between, the minute candles are published,
+    and every 15 seconds in between those, the newest prices."""
+    wait, live, quick = wait or wait_for_change, live or run_live, quick or run_quick
     while True:
         t = now()
         if t >= tick:
             return None
-        stop = min(tick, next_minute(t)) if due(t) else tick
+        nxt, full = next_live(t) if due(t) else (tick, False)
+        stop = min(tick, nxt)
         change = wait(url, since, stop)
         if change:
             return change
         if stop < tick:
-            live(dry)
+            (live if full else quick)(dry)
 
 
 def newer_run_waiting(env=None):
