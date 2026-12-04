@@ -1545,7 +1545,7 @@
     <h2>Shared reels</h2>
     <span id="reelsCount" class="sub"></span>
   </div>
-  <p class="lead">What you sent with Share, then Claude News. Tap one to open it.</p>
+  <p class="lead">Reels you sent that Claude hasn't told you about yet. Tap one to open it.</p>
   <p id="reelsState" class="rstate" role="status" hidden></p>
   <div id="reelsList" class="rlist"></div>
 </section>
@@ -1674,7 +1674,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "11.19";
+  const APP_VERSION = "11.20";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2294,12 +2294,17 @@
     if (changed) { reels.sort((a, b) => a.n - b.n); reels = reels.slice(-300); ls.set("cn.reels", JSON.stringify(reels)); }
     if (changed && !$("reels").hidden) renderReels();
   }
+  // v11.20 (the user, 4 Dec 2026: "When we talk about a reel remove it from the tab"): the list shows only
+  // the reels Claude has not told you about yet (sent while the computer was off, or not handed to the
+  // chat). One that was watched and answered in the chat leaves it. All of them stay in cn.reels (the
+  // newest "u" is what the computer is asked from) and in the file "Shared reels" on the computer.
   function renderReels(note) {
     if (note !== undefined) reelsNote = note;
-    $("reelsCount").textContent = reels.length ? `${reels.length} ${reels.length === 1 ? "reel" : "reels"}` : "";
+    const open = reels.filter((r) => r.s !== "watched");
+    $("reelsCount").textContent = open.length ? `${open.length} ${open.length === 1 ? "reel" : "reels"}` : "";
     $("reelsState").textContent = reelsNote; $("reelsState").hidden = !reelsNote;
-    $("reelsList").innerHTML = !reels.length ? `<div class="empty"><strong>No reels yet</strong>In Instagram press Share, then Claude News.</div>`
-      : reels.slice().sort((a, b) => b.n - a.n).map((r) => {
+    $("reelsList").innerHTML = !open.length ? `<div class="empty"><strong>${reels.length ? "Nothing is waiting" : "No reels yet"}</strong>${reels.length ? "Claude has told you about every reel you sent." : "In Instagram press Share, then Claude News."}</div>`
+      : open.slice().sort((a, b) => b.n - a.n).map((r) => {
         const what = r.s === "watched" ? (r.about || "Watched") : r.s === "waiting" ? "Not watched yet" : "Not watched" + (r.why ? ": " + r.why : "");
         const when = r.t ? `${dayLabel(r.t)}, ${noteClock(r.t)}` : "";
         return `<a class="rrow" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer"><span class="rn">${r.n}</span><span class="rt"><span class="ra${r.s === "watched" ? "" : " dim"}">${esc(what)}</span><span class="ru">${esc(r.link.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, ""))}</span><span class="rw">${esc(when)}${r.off ? " · sent while the computer was off" : ""}</span></span></a>`;
