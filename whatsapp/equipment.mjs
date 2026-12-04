@@ -12,11 +12,15 @@
 //   members: { chat: [personId] }                                           the group's member list
 //   names:   { personId: "name typed in the sheet" }
 //   published: { tab: { h, at } }                                           what the sheet was last given
+//   attend:  { pollMessageId: { chat, date, options, secret, creators, at } }  the trainer's "who comes" polls
+//   picks:   { date: [personId] }                                           the 5 who take the equipment, fixed at the start
 // }
+// Votes on "who comes" polls sit in `votes` too, but only `polls` (the equipment polls) are counted
+// as equipment.
 // Every person has a running number (`no`): it is their row in the sheet's "שמות" tab.
 
 export function emptyData() {
-  return { polls: {}, votes: {}, people: {}, alias: {}, members: {}, names: {}, peopleSeq: 0, rowSeq: 0, leftoverTold: {}, published: {} };
+  return { polls: {}, votes: {}, people: {}, alias: {}, members: {}, names: {}, peopleSeq: 0, rowSeq: 0, leftoverTold: {}, published: {}, attend: {}, picks: {} };
 }
 
 export function normalise(data) {             // fills in parts an older file does not have
@@ -107,18 +111,20 @@ export function countsFor(options) {
 
 // Reads one vote. `pu` is the message's pollUpdateMessage, `me` the watcher's own ids,
 // `decrypt` the library's decryptPollVote and `sha256hex` a hash function (both passed in so this
-// file stays plain). Returns null when the vote is on a poll that is not ours.
+// file stays plain). Returns null when the vote is on a poll that is not known: one of ours, or a
+// trainer's "who comes" poll that was kept (their polls carry `creators`, the trainer's ids).
 export function readVote(data, { key, pu, ts }, me, decrypt, sha256hex) {
   const pollId = pu?.pollCreationMessageKey?.id;
-  const poll = pollId && data.polls[pollId];
+  const poll = pollId && (data.polls[pollId] || (data.attend || {})[pollId]);
   if (!poll) return null;
   const mine = me.map(bare).filter(Boolean);
   const voters = key.fromMe ? mine
     : [key.participant, key.participantAlt, key.remoteJidAlt, key.remoteJid].map(bare).filter(j => j && (isPhone(j) || isLid(j)));
+  const creators = poll.creators && poll.creators.length ? poll.creators : mine;
   const secret = Uint8Array.from(atob(poll.secret), c => c.charCodeAt(0));
   let vote = null;
   // which of a person's two ids was used to lock the vote depends on the group: try them all
-  outer: for (const creator of mine) for (const voter of voters) {
+  outer: for (const creator of creators) for (const voter of voters) {
     try { vote = decrypt(pu.vote, { pollEncKey: secret, pollCreatorJid: creator, pollMsgId: pollId, voterJid: voter }); break outer; }
     catch { /* wrong pair of ids */ }
   }
@@ -238,12 +244,48 @@ export function pageData(data, mainChat, keyOf) {
   const people = [];
   for (const [id, t] of Object.entries(totals)) {
     const p = data.people[id] || {};
-    const digits = String(p.phone || '').replace(/\D/g, '');
     const own = (data.names[id] || '').trim() || String((p.tags && (p.tags[mainChat] || Object.values(p.tags)[0])) || '').trim();
     t.detail.sort((a, b) => b[0].localeCompare(a[0]));
-    people.push({ k: keyOf(digits ? `phone:${digits}` : `id:${id}`), name: own, named: !!own, member: members.has(id), ...t });
+    people.push({ k: pageKeyOf(data, id, keyOf), name: own, named: !!own, member: members.has(id), ...t });
   }
   return people.sort((a, b) => a.k.localeCompare(b.k));     // a steady order: an unchanged table reads the same
+}
+
+// The key a person is known by on the page (see pageData).
+export function pageKeyOf(data, id, keyOf) {
+  const digits = String((data.people[id] || {}).phone || '').replace(/\D/g, '');
+  return keyOf(digits ? `phone:${digits}` : `id:${id}`);
+}
+
+// ---- who takes the equipment ---------------------------------------------------------------
+// The trainer asks "who comes" with a poll. Any answer counts as coming, except one that says
+// no or maybe ("לא מגיע", "אולי").
+export const isComing = (option) => !/לא|אולי/.test(String(option));
+
+// The people who said they are coming, on the trainer's latest "who comes" poll for that date,
+// or null when no such poll was kept.
+export function comingTo(data, mainChat, date) {
+  const polls = Object.entries(data.attend || {}).filter(([, p]) => p.chat === mainChat && p.date === date);
+  if (!polls.length) return null;
+  polls.sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+  return Object.entries(data.votes[polls[0][0]] || {})
+    .filter(([, v]) => (v.options || []).some(isComing)).map(([id]) => id);
+}
+
+// The `n` people who take the equipment at that training: of those coming, the ones who took it
+// the fewest times. A tie is decided by a lot that stays the same for that date (a hash), so the
+// list does not jump around while it is shown. Null when nobody has said who comes.
+export function pickTakers(data, mainChat, date, sha256hex, n = 5) {
+  const coming = comingTo(data, mainChat, date);
+  if (!coming) return null;
+  const took = {};
+  for (const [pollId, p] of Object.entries(data.polls)) {
+    if (p.chat !== mainChat) continue;
+    for (const [id, v] of Object.entries(data.votes[pollId] || {})) took[id] = (took[id] || 0) + countsFor(v.options).took;
+  }
+  return coming.map(id => ({ id, took: took[id] || 0, lot: sha256hex(`${date}:${id}`) }))
+    .sort((a, b) => a.took - b.took || a.lot.localeCompare(b.lot))
+    .slice(0, n).map(x => x.id);
 }
 
 // The names people typed in the sheet's "שמות" tab. `rows` is that tab read back: column A the

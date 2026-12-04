@@ -28,7 +28,7 @@ const baileys = baileysModule.default?.default ? baileysModule.default : baileys
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
         makeCacheableSignalKeyStore, jidNormalizedUser, decryptPollVote } = baileys;
-import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests, forgetLearnedNames, assignRows, leftoverRows, pageData } from './equipment.mjs';
+import { normalise, bare, personId, setMembers, readVote, sheetTabs, encodeTable, applyTypedNames, parseCsv, clearTests, forgetLearnedNames, assignRows, leftoverRows, pageData, pageKeyOf, comingTo, pickTakers } from './equipment.mjs';
 
 // ----------------------------------------------------------------------------- settings
 const CONFIG = {
@@ -393,6 +393,7 @@ async function publishTable(tab, text) {
 // signed with a key only the two of them have (secret EQUIP_KEY; the address is secret EQUIP_URL).
 // The same key turns a phone number into the key a person is known by on the page, so the page
 // never holds a phone number.
+const isoDaysAgo = (n) => new Date(Date.now() - n * 24 * 3600_000).toISOString().slice(0, 10);
 const pageKey = (text) => crypto.createHmac('sha256', Buffer.from(process.env.EQUIP_KEY || '', 'hex')).update(text).digest('hex').slice(0, 32);
 // The next training the watcher knows of (it may be going on now), for the top of the page:
 // its day and time, when the reminder and the poll go out, and whether it is a lecture or cancelled.
@@ -400,7 +401,7 @@ function nextTraining(trainings) {
   const hhmm = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: CONFIG.timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
   const t = (trainings || []).filter(t => t.at && t.at > Date.now() - 90 * 60_000).sort((a, b) => a.at - b.at)[0];
   if (!t) return null;
-  return { date: t.date, time: t.time, remind: hhmm(t.at - CONFIG.reminderMinutesBefore * 60_000),
+  return { at: t.at, date: t.date, time: t.time, remind: hhmm(t.at - CONFIG.reminderMinutesBefore * 60_000),
     poll: hhmm(t.at + CONFIG.pollMinutesAfter * 60_000), lecture: !!t.lecture, cancelled: !t.lecture && t.poll === 'cancelled' };
 }
 async function publishPage(people, next) {
@@ -576,10 +577,28 @@ async function watch() {
       }
       // the private page gets the table when it changed, and once a day anyway
       if (process.env.EQUIP_URL && process.env.EQUIP_KEY) {
-        const people = pageData(data, state.groupId, pageKey), next = nextTraining(state.trainings);
+        const people = pageData(data, state.groupId, pageKey);
+        const { at: nextAt, ...next } = nextTraining(state.trainings) || {};
+        if (next.date && !next.lecture && !next.cancelled) {
+          // the 5 who take the equipment: from the trainer's "who comes" poll, the ones who took
+          // the least. The list follows the votes until the training starts, then stays as it is.
+          let ids = data.picks[next.date];
+          next.fixed = !!ids || Date.now() >= nextAt;
+          if (!ids) {
+            ids = pickTakers(data, state.groupId, next.date, sha256hex);
+            if (ids && next.fixed) { data.picks[next.date] = ids; changed = true; }
+          }
+          const coming = comingTo(data, state.groupId, next.date);
+          next.takers = ids ? ids.map(id => pageKeyOf(data, id, pageKey)) : null;
+          next.coming = coming ? coming.length : null;
+        }
+        for (const d of Object.keys(data.picks)) if (d < isoDaysAgo(60)) { delete data.picks[d]; changed = true; }
+        for (const [id, p] of Object.entries(data.attend)) {      // old "who comes" polls and their votes go
+          if (p.date < isoDaysAgo(60)) { delete data.attend[id]; delete data.votes[id]; changed = true; }
+        }
         const h = sha256hex(JSON.stringify([people, next])), last = data.published.page;
         if (!last || last.h !== h || Date.now() - last.at > 24 * 3600_000) {
-          const sent = await publishPage(people, next).catch(() => false);
+          const sent = await publishPage(people, next.date ? next : null).catch(() => false);
           if (sent) { data.published.page = { h, at: Date.now() }; changed = true; }
           if (pageOk !== sent) log(sent ? 'the table for the page is sent' : 'could not send the table to the page');
           pageOk = sent;
@@ -599,6 +618,18 @@ async function watch() {
     if (!sent?.key?.id || !secret) { log('the poll was sent but its key was not kept: its votes cannot be read'); return; }
     data.polls[sent.key.id] = { chat, date, title, options: [...CONFIG.pollOptions],
       secret: Buffer.from(secret).toString('base64'), test, sentAt: Date.now() };
+    dataChanged();
+  };
+  // the trainer's "who comes" poll: its key travels with it to everyone in the group, so it is kept
+  // and the votes on it can be read like the votes on our own polls
+  const rememberAttend = (msg, poll, date) => {
+    const secret = msg.message?.messageContextInfo?.messageSecret || unwrap(msg.message)?.messageContextInfo?.messageSecret;
+    if (!msg.key?.id || data.attend[msg.key.id]) return;
+    if (!secret) { log('a "who comes" poll came without its key: its votes cannot be read'); return; }
+    const creators = msg.key.fromMe ? myIds() : [msg.key.participant, msg.key.participantAlt].map(bare).filter(Boolean);
+    data.attend[msg.key.id] = { chat: msg.key.remoteJid, date, options: (poll.options || []).map(o => String(o.optionName || '')),
+      secret: Buffer.from(secret).toString('base64'), creators, at: timestampMs(msg) };
+    log('kept a "who comes" poll for', date);
     dataChanged();
   };
   const seedMembers = async () => {              // the member lists of the groups we count in
@@ -743,6 +774,7 @@ async function watch() {
         }
         continue;
       }
+      if (poll && found.date && !found.cancel && !found.lecture) rememberAttend(msg, poll, found.date);
       const same = state.trainings.find(t => t.date === found.date);
       let note = null;
       if (found.lecture) {                                       // a lecture, not a workout: no reminder, no poll
