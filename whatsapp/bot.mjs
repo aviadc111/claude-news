@@ -394,10 +394,19 @@ async function publishTable(tab, text) {
 // The same key turns a phone number into the key a person is known by on the page, so the page
 // never holds a phone number.
 const pageKey = (text) => crypto.createHmac('sha256', Buffer.from(process.env.EQUIP_KEY || '', 'hex')).update(text).digest('hex').slice(0, 32);
-async function publishPage(people) {
+// The next training the watcher knows of (it may be going on now), for the top of the page:
+// its day and time, when the reminder and the poll go out, and whether it is a lecture or cancelled.
+function nextTraining(trainings) {
+  const hhmm = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: CONFIG.timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
+  const t = (trainings || []).filter(t => t.at && t.at > Date.now() - 90 * 60_000).sort((a, b) => a.at - b.at)[0];
+  if (!t) return null;
+  return { date: t.date, time: t.time, remind: hhmm(t.at - CONFIG.reminderMinutesBefore * 60_000),
+    poll: hhmm(t.at + CONFIG.pollMinutesAfter * 60_000), lecture: !!t.lecture, cancelled: !t.lecture && t.poll === 'cancelled' };
+}
+async function publishPage(people, next) {
   const url = process.env.EQUIP_URL, key = process.env.EQUIP_KEY;
   if (!url || !key) return false;
-  const body = JSON.stringify({ at: Date.now(), people });
+  const body = JSON.stringify({ at: Date.now(), people, next });
   const ts = String(Math.floor(Date.now() / 1000));
   const sig = crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(`${ts}.${body}`).digest('hex');
   const r = await fetch(`${url.replace(/\/$/, '')}/api/ingest`, {
@@ -567,10 +576,10 @@ async function watch() {
       }
       // the private page gets the table when it changed, and once a day anyway
       if (process.env.EQUIP_URL && process.env.EQUIP_KEY) {
-        const people = pageData(data, state.groupId, pageKey);
-        const h = sha256hex(JSON.stringify(people)), last = data.published.page;
+        const people = pageData(data, state.groupId, pageKey), next = nextTraining(state.trainings);
+        const h = sha256hex(JSON.stringify([people, next])), last = data.published.page;
         if (!last || last.h !== h || Date.now() - last.at > 24 * 3600_000) {
-          const sent = await publishPage(people).catch(() => false);
+          const sent = await publishPage(people, next).catch(() => false);
           if (sent) { data.published.page = { h, at: Date.now() }; changed = true; }
           if (pageOk !== sent) log(sent ? 'the table for the page is sent' : 'could not send the table to the page');
           pageOk = sent;
@@ -684,7 +693,7 @@ async function watch() {
       const before = state.trainings.length;
       state.trainings = state.trainings.filter(t => t.at > now - 2 * 24 * 3600_000);
       if (state.trainings.length !== before) changed = true;
-      if (changed) await saveState(state, 'schedule: sent / cleaned');
+      if (changed) { await saveState(state, 'schedule: sent / cleaned'); sheetSoon(); }
     } catch (e) { log('tick failed:', e.message); }
     finally { busy = false; }
   };
@@ -776,7 +785,7 @@ async function watch() {
       }
       if (note && CONFIG.tellClaudeNews) tellPhone('WhatsApp watcher', note).catch(() => {});
     }
-    if (changed) await saveState(state, 'schedule: group read');
+    if (changed) { await saveState(state, 'schedule: group read'); sheetSoon(); }   // the page shows the next training
   };
 
   const finish = async (why, code = 0) => {
