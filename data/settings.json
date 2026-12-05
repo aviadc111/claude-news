@@ -12,10 +12,11 @@
   "ASML",
   "PLTR",
   "ESLT",
-  "SKHY"
+  "SKHY",
+  "TSM"
  ],
- "since": "9ibNoTgcwu0M",
- "updated": "2026-12-02T17:45:15+00:00",
+ "since": "yUfTdSlToxOW",
+ "updated": "2026-12-05T14:06:22+00:00",
  "tickers": {
   "AAPL": "Apple",
   "MSFT": "Microsoft",
@@ -29,7 +30,8 @@
   "ASML": "ASML Holding N.V. - New York Re",
   "PLTR": "Palantir Technologies (Class A)",
   "ESLT": "Elbit Systems",
-  "SKHY": "SK hynix"
+  "SKHY": "SK hynix",
+  "TSM": "Taiwan Semiconductor Manufacturing"
  },
  "known": [
   "NVDA",
@@ -48,7 +50,8 @@
   "ASML",
   "PLTR",
   "ESLT",
-  "SKHY"
+  "SKHY",
+  "TSM"
  ],
  "rejected": {
   "ANT": "2026-11-27T18:42:28+00:00"
