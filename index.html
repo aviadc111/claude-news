@@ -1467,7 +1467,7 @@
   <div id="demoBuy"></div>
   <div id="demoHist"></div>
   <button id="demoReset" class="ghost" hidden>Start over</button>
-  <p class="note">Practice only: pretend money, real prices. A trade uses the latest price the app has, which can be some minutes old, and the real market has fees and price gaps that this demo leaves out. Saved on this phone only. This is not advice.</p>
+  <p class="note">Practice only: pretend money, real prices. Fees and trading times are like Interactive Brokers'. A trade uses the latest price the app has, which can be some minutes old, and the real market has price gaps that this demo leaves out. Saved on this phone only. This is not advice.</p>
 </section>
 
 <section id="detail" class="screen" hidden aria-label="Stock detail">
@@ -1709,7 +1709,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.1";
+  const APP_VERSION = "12.2";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -4401,8 +4401,9 @@
       const p = demo.pos[t], s = stocks && stocks.stocks.find((x) => x.ticker === t), price = (s && s.price) || p.last || 0;
       if (price > 0) {
         const total = p.shares * price;
-        demo.trades.push({ t, side: p.shares < 0 ? "cover" : "sell", shares: Math.abs(p.shares), price, total: Math.abs(total), gain: total - p.cost, time: Date.now() });
-        demo.cash += total;
+        const side = p.shares < 0 ? "cover" : "sell", fee = feeFor(side, Math.abs(p.shares), price);      // (v12.2: with its fee)
+        demo.trades.push({ t, side, shares: Math.abs(p.shares), price, total: Math.abs(total), gain: total - p.cost - fee, fee, time: Date.now() });
+        demo.cash += total - fee; demo.fees = cents((demo.fees || 0) + fee);
       }
       delete demo.pos[t]; saveDemo();
     }
@@ -5218,6 +5219,20 @@
   function tellLinesSoon() { clearTimeout(linesTimer); linesTimer = setTimeout(tellLines, 1500); }
   const cents = (v) => Math.round(v * 100) / 100;
   const floor4 = (v) => Math.floor(v * 10000 + 1e-6) / 10000;
+  // ---- v12.2: fees like Interactive Brokers' -------------------------------------------------------
+  // The user, 5 Dec 2026: "Add to the stocks fees and timings that IB have". The numbers are from
+  // Interactive Brokers' own pages (its normal plan, "IBKR Pro" with fixed pricing, US stocks), read on
+  // 5 Dec 2026: every order pays $0.005 a share, at least $1.00 and at most 1% of the trade's value. A sale
+  // (a short too) also pays the government fees that the broker passes on: the SEC's $20.60 for every
+  // million dollars sold, and FINRA's $0.000195 a share (at most $9.79). To the cent, never under one cent.
+  const FEE = { share: 0.005, min: 1, most: 0.01, sec: 0.0000206, taf: 0.000195, tafMost: 9.79 };
+  function feeFor(side, n, price) {
+    const value = n * price;
+    if (!(value > 0)) return 0;
+    let fee = Math.min(Math.max(FEE.min, n * FEE.share), value * FEE.most);
+    if (side === "sell" || side === "short") fee += value * FEE.sec + Math.min(FEE.tafMost, n * FEE.taf);
+    return Math.max(0.01, cents(fee));
+  }
   const signed = (v) => { v = cents(v) || 0; return (v >= 0 ? "+" : "−") + money(Math.abs(v)); };   // a hair under zero is zero
   const pctz = (v) => pct(Math.abs(v) < 0.005 ? 0 : v);
   const upDown = (v) => (cents(v) >= 0 ? "up" : "down");
@@ -5305,6 +5320,49 @@
   function marketOpen() {                                  // New York, 09:30 to 16:00 (13:00 on an early day), not on weekends and holidays
     try { const d = marketDay(Date.now()); return d.trading && d.mins >= 9 * 60 + 30 && d.mins < d.closes; }
     catch { return true; }
+  }
+  // ---- v12.2: the trading times of Interactive Brokers (New York time, US stocks) --------------------
+  // Pre-market 4:00 to 9:30, regular hours 9:30 to 16:00, after-hours 16:00 to 20:00, overnight 20:00 to
+  // 3:50 (from Sunday evening to Friday morning). Market, stop and trailing orders work in regular hours
+  // only; a limit order can go through in the other sessions too. The demo's prices exist only in regular
+  // hours (the checker asks for them then), so here every order waits for regular hours, and the screens
+  // say so. The session is shown, and the times in the phone's own clock.
+  const SESSIONS = { pre: "Pre-market", regular: "Regular hours", after: "After-hours", night: "Overnight", closed: "Closed" };
+  function ibSession(ms) {
+    try {
+      const d = marketDay(ms === undefined ? Date.now() : ms), m = d.mins, wd = weekdayOf(d.day);
+      if (d.trading) {
+        if (m >= 240 && m < 570) return "pre";
+        if (m >= 570 && m < d.closes) return "regular";
+        if (m >= d.closes && m < (d.early ? 17 * 60 : 20 * 60)) return "after";
+      }
+      if (m >= 1200 && wd !== 5 && wd !== 6) return "night";             // Sunday to Thursday evening
+      if (m < 230 && wd >= 1 && wd <= 5) return "night";                 // Monday to Friday before 3:50
+      return "closed";
+    } catch { return "regular"; }
+  }
+  const sessionWords = () => ({ pre: "It is pre-market now.", after: "It is after-hours now.", night: "It is the overnight session now.", closed: "The market is closed now." }[ibSession()] || "");
+  function nextOpen(ms) {                                     // the next start of regular hours (9:30 in New York on a trading day)
+    try {
+      const d0 = marketDay(ms);
+      let d = d0, k = 0;
+      if (!(d.trading && d0.mins < 570)) { do { k++; d = dayInfo(shiftDay(d0.day, k)); } while (!d.trading && k < 14); }
+      return ms - (ms % 60000) - d0.mins * 60000 + k * 86400000 + 570 * 60000;
+    } catch { return ms; }
+  }
+  function openWords() {                                      // "16:30", or "Monday 16:30" when it is not today
+    const now = Date.now(), t = new Date(nextOpen(now)), clock = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    return t.toDateString() === new Date(now).toDateString() ? clock : t.toLocaleDateString([], { weekday: "long" }) + " " + clock;
+  }
+  function nyClock(mins, now) {                               // a New York time of today, on this phone's clock
+    try { const d = marketDay(now); return new Date(now - (now % 60000) + (mins - d.mins) * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); }
+    catch { return ""; }
+  }
+  function feesTimesHtml() {                                  // what the (i) in My demo says
+    const now = Date.now(), c = (m) => nyClock(m, now);
+    return `<b>Fees</b>, like Interactive Brokers' normal plan for US stocks:<br>Every order: half a cent per share, at least $1, at most 1% of the trade.<br>Selling and shorting add small government fees: about 2 cents per $1,000, and a sliver of a cent per share.<br>Claude's accounts do not pay fees.<br><br>`
+      + `<b>Trading times</b> at Interactive Brokers, on your clock:<br>Pre-market ${c(240)} to ${c(570)}<br>Regular hours ${c(570)} to ${c(960)} (9:30 to 16:00 in New York)<br>After-hours ${c(960)} to ${c(1200)}<br>Overnight ${c(1200)} to ${c(230)}<br><br>`
+      + `Market, stop and trailing orders work in regular hours only. At Interactive Brokers a limit order can go through in the other sessions too. This demo has prices only in regular hours, so here every order waits for them.`;
   }
   // Why the market is not trading today, for the screens: "" on an ordinary day.
   function marketNote() {
@@ -5903,7 +5961,8 @@
           const m = acctNums();
           return `<div class="acctgrid"><div>Cash<b>${money(a.cash)}</b></div><div>Buying power<b>${money(m.power)}</b></div>`
             + (m.short > 0 ? `<div>Short<b>${money(m.short)}</b></div><div>Cushion<b class="${m.cushion >= 0 ? "" : "down"}">${money(m.cushion)}</b></div>` : `<div>In stocks<b>${money(m.long)}</b></div>`) + `</div>`
-            + (m.short > 0 ? `<div class="d">Cushion: how far your account can fall before a margin call buys back your shorts.</div>` : "");
+            + (m.short > 0 ? `<div class="d">Cushion: how far your account can fall before a margin call buys back your shorts.</div>` : "")
+            + `<div class="d"><span class="tipline"><span>Now: <b>${SESSIONS[ibSession()]}</b>${a.fees > 0 ? ` · fees paid ${money(a.fees)}` : ""}</span><button type="button" class="ibtn" aria-label="Fees and trading times">i</button></span><span class="more" hidden>${feesTimesHtml()}</span></div>`;      // v12.2
         })())
       + `<div class="d">Started ${new Date(a.startedAt).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} with ${money(a.start)}</div>`;
     const worthOf = (t) => a.pos[t].shares * (demoPrice(t).price || 0);
@@ -5949,7 +6008,7 @@
     }
     const HOW = { market: "market order", limit: "limit order", stop: "stop order", "trailing stop": "trailing stop", "take profit": "take profit", "stop loss": "stop loss", line: "by a line", "margin call": "margin call" };
     $("demoHist").innerHTML = a.trades.length ? `<div class="ighead">${claudeView ? "What Claude did" : "What you did"} (${a.trades.length})</div>` + a.trades.slice(-40).reverse().map((x) => `
-      <div class="drow flat"><div class="mid"><div class="nm">${{ buy: "Bought", sell: "Sold", short: "Shorted", cover: "Bought back" }[x.side] || "Traded"} ${fmtShares(x.shares)} ${esc(x.t)}</div><div class="sub">at ${money(x.price)} · ${fmtWhen(x.time)}${x.how ? " · " + esc(HOW[x.how] || x.how) : x.line ? " · by a line" : x.order ? " · the next real price" : ""}</div></div>
+      <div class="drow flat"><div class="mid"><div class="nm">${{ buy: "Bought", sell: "Sold", short: "Shorted", cover: "Bought back" }[x.side] || "Traded"} ${fmtShares(x.shares)} ${esc(x.t)}</div><div class="sub">at ${money(x.price)} · ${fmtWhen(x.time)}${x.how ? " · " + esc(HOW[x.how] || x.how) : x.line ? " · by a line" : x.order ? " · the next real price" : ""}${x.fee > 0 ? " · fee " + money(x.fee) : ""}</div></div>
         <div class="px"><b>${money(x.total)}</b>${x.gain != null ? `<span class="${upDown(x.gain)}">${signed(x.gain)}</span>` : ""}</div></div>`).join("") : "";
     $("demoBuy").querySelectorAll("canvas[data-dspark]").forEach((c) => {
       const s = listStock(c.dataset.dspark);
@@ -6699,8 +6758,11 @@
   //              at a distance in %
   //   Take profit and stop loss, on a buy or a short: two exit orders that start when it fills; when one
   //              goes through, the other is cancelled (one cancels the other)
-  //   Today only ends at the close of the market day; Until cancelled lasts up to 90 days. No fees, no
-  //   partial fills, no slippage (the brokers' own practice accounts do not have them either).
+  //   Today only ends at the close of the market day; Until cancelled lasts up to 90 days. No partial
+  //   fills, no slippage (the brokers' own practice accounts do not have them either).
+  //   Fees (v12.2, feeFor): every trade pays Interactive Brokers' fee. Like there, the fee of a buy is part
+  //   of what the shares cost (the average price), and the fee of a sale comes off what it brings, so a
+  //   gain is after both fees. A short works the same way round.
   // Short selling: stocks of $5 or more. Half of the short's value from your own money is held as a
   // deposit (Reg T: 150% of the short's value, with the money from the sale). When the account is worth
   // less than 30% of what is short plus 25% of what is held (FINRA rule 4210), the demo buys back the
@@ -6773,8 +6835,9 @@
   function heldFor(o) {                                       // the buying power a waiting order keeps aside
     if (o.role) return 0;
     const px = o.type === "limit" ? o.limit : o.type === "stop" ? o.stop : o.est || 0;
-    if (o.side === "buy") return o.by === "amount" ? o.amount : o.shares * px;
-    if (o.side === "short") return SHORT_DEPOSIT * (o.by === "amount" ? o.amount : o.shares * px);
+    const value = o.by === "amount" ? o.amount : o.shares * px, fee = px > 0 ? feeFor(o.side, value / px, px) : 0;      // (v12.2: and its fee)
+    if (o.side === "buy") return value + fee;
+    if (o.side === "short") return SHORT_DEPOSIT * value + fee;
     return 0;
   }
   const heldCash = (except) => ordersOf().reduce((sum, o) => sum + (o.id === except ? 0 : heldFor(o) || 0), 0);
@@ -6807,7 +6870,7 @@
       if (o.side === "short" && price < SHORT_MIN) return { text: `Your order to short ${name} was dropped: at ${money(price)} it is under $${SHORT_MIN}` };
       const per = o.side === "buy" ? price : SHORT_DEPOSIT * price, power = acctNums(o.id).power;
       let n = o.by === "amount" ? floor4(o.amount / price) : o.shares;
-      if (n * per > power + 0.005) n = floor4(power / per);
+      if (n * per + feeFor(o.side, n, price) > power + 0.005) n = floor4(Math.max(0, power - feeFor(o.side, power / per, price)) / per);     // the fee has to fit too (v12.2)
       if (!(n > 0) || n * price < 0.01) return { text: `Your order to ${SIDE_WORDS[o.side][2]} ${name} was dropped: not enough buying power was left for it` };
       q = o.side === "buy" ? n : -n;
     } else {
@@ -6821,15 +6884,15 @@
       q = o.side === "sell" ? -n : n;
     }
     const pos = demo.pos[o.t] || (demo.pos[o.t] = { shares: 0, cost: 0, name, last: price });
+    const n = Math.abs(q), fee = feeFor(o.side, n, price);     // v12.2: the fee, part of the cost when opening, off the gain when closing
     let gain = null;
-    if ((pos.shares >= 0 && q > 0) || (pos.shares <= 0 && q < 0)) pos.cost += q * price;     // opening or adding
-    else { const avg = pos.cost / pos.shares; gain = (price - avg) * -q; pos.cost += avg * q; }   // closing: the gain against the average price
+    if ((pos.shares >= 0 && q > 0) || (pos.shares <= 0 && q < 0)) pos.cost += q * price + fee;     // opening or adding
+    else { const avg = pos.cost / pos.shares; gain = (price - avg) * -q - fee; pos.cost += avg * q; }   // closing: the gain against the average price
     pos.shares = Math.round((pos.shares + q) * 1e6) / 1e6; pos.last = price; pos.name = name;
-    demo.cash -= q * price;
+    demo.cash -= q * price + fee; demo.fees = cents((demo.fees || 0) + fee);
     if (Math.abs(pos.shares) < 1e-6) delete demo.pos[o.t];
-    const n = Math.abs(q);
-    demo.trades.push({ t: o.t, side: o.side, shares: n, price, total: n * price, gain, time, order: true, how });
-    return { ok: true, n, text: `${how === "line" ? "Your line" : how === "margin call" ? "Margin call: the demo" : "Your " + (how === "market" ? "order" : how)} ${SIDE_WORDS[o.side][1].toLowerCase()} ${fmtShares(n)} ${o.t} at ${money(price)}` };
+    demo.trades.push({ t: o.t, side: o.side, shares: n, price, total: n * price, gain, fee, time, order: true, how });
+    return { ok: true, n, text: `${how === "line" ? "Your line" : how === "margin call" ? "Margin call: the demo" : "Your " + (how === "market" ? "order" : how)} ${SIDE_WORDS[o.side][1].toLowerCase()} ${fmtShares(n)} ${o.t} at ${money(price)}, fee ${money(fee)}` };
   }
   function exitsFor(o, n, at) {                                // the take profit and stop loss of a buy or a short that filled
     const side = o.side === "buy" ? "sell" : "cover", oco = newId();
@@ -6985,13 +7048,17 @@
     return (tradeType === "limit" || tradeType === "stop") && v > 0 ? v : s ? s.price : 0;
   }
   function typeNote() {
-    if (tradeType === "market") return marketOpen() ? "Goes through at the next real price, in about 15 to 30 seconds." : "The market is closed: it goes through at the first price when it opens.";
+    const open = marketOpen(), out = open ? "" : sessionWords();              // v12.2: the trading times, like Interactive Brokers'
+    if (tradeType === "market") return open ? "Goes through at the next real price, in about 15 to 30 seconds." : `${out} A market order works in regular hours only: it goes through at the first price when they start, ${openWords()}.`;
     const w = {
       limit: { buy: "Buys only at your price or lower.", sell: "Sells only at your price or higher.", short: "Shorts only at your price or higher.", cover: "Buys back only at your price or lower." },
       stop: { buy: "Buys when the price rises to your stop.", sell: "A stop loss: sells when the price falls to your stop.", short: "Shorts when the price falls to your stop.", cover: "A stop loss for a short: buys back when the price rises to your stop." },
       trail: { sell: "A stop loss that follows the price up: it sells when the price falls this % from its highest point.", cover: "A stop loss that follows the price down: it buys back when the price rises this % from its lowest point." },
     };
-    return (w[tradeType] || {})[tradeSide] || "";
+    const base = (w[tradeType] || {})[tradeSide] || "";
+    if (open || !base) return base;
+    return base + (tradeType === "limit" ? ` ${out} At Interactive Brokers a limit order can go through outside regular hours too. This demo has prices only in regular hours, so it waits for them (from ${openWords()}).`
+      : ` ${out} It works in regular hours only (from ${openWords()}).`);
   }
   function renderTrade() {
     const s = stockOf(tradeT);
@@ -7021,8 +7088,9 @@
   function fillPart(n) {
     const px = tradePx(), m = acctNums();
     if (!(px > 0)) return;
-    const shares = tradeSide === "buy" ? floor4(m.power * n / 100 / px)
-      : tradeSide === "short" ? floor4(m.power / SHORT_DEPOSIT * n / 100 / px)
+    const room = (per) => { const budget = m.power * n / 100; return Math.max(0, budget - feeFor(tradeSide, budget / per / px, px)) / per; };     // what fits with its fee (v12.2)
+    const shares = tradeSide === "buy" ? floor4(room(1) / px)
+      : tradeSide === "short" ? floor4(room(SHORT_DEPOSIT) / px)
       : (() => { const own = tradeSide === "sell" ? freeShares(tradeT) : freeShort(tradeT); return n === 100 ? own : floor4(own * n / 100); })();
     $("tShares").value = shares > 0 ? shares : ""; $("tAmount").value = shares > 0 ? cents(shares * px).toFixed(2) : "";
     tradeBy = tradeSide === "buy" || tradeSide === "short" ? "amount" : "shares";
@@ -7047,11 +7115,11 @@
     const own = side === "sell" ? freeShares(tradeT) : side === "cover" ? freeShort(tradeT) : 0;
     const all = (side === "sell" || side === "cover") && Math.abs(shares - own) < 1e-6;
     if (all) shares = own;
-    const total = shares * px;
+    const total = shares * px, fee = feeFor(side, shares, px);                  // (v12.2: the fee has to fit too)
     if (total < 0.01) return { error: "That is less than one cent" };
-    if (side === "buy" && total > m.power + 0.005) return { error: `You can buy for ${money(m.power)} at most: your buying power` };
+    if (side === "buy" && total + fee > m.power + 0.005) return { error: `You can buy for ${money(Math.max(0, m.power - fee))} at most: your buying power, less the fee of ${money(fee)}` };
     if (side === "short" && px < SHORT_MIN) return { error: `Short selling is for stocks of $${SHORT_MIN} or more` };
-    if (side === "short" && SHORT_DEPOSIT * total > m.power + 0.005) return { error: `A short holds half of its value from your money as a deposit. You can short up to ${money(m.power / SHORT_DEPOSIT)}.` };
+    if (side === "short" && SHORT_DEPOSIT * total + fee > m.power + 0.005) return { error: `A short holds half of its value from your money as a deposit. You can short up to ${money(Math.max(0, m.power - fee) / SHORT_DEPOSIT)}.` };
     if ((side === "sell" || side === "cover") && shares > own + 1e-6) return { error: `You can ${side === "sell" ? "sell" : "buy back"} ${fmtShares(own)} shares at most${heldShares(tradeT, side) > 0 ? " (the rest are in waiting orders)" : ""}` };
     let tp = null, sl = null;
     if (tradeExits && (side === "buy" || side === "short")) {
@@ -7062,17 +7130,18 @@
       if (tp && (up ? tp <= px : tp >= px)) return { error: `Take profit has to be ${up ? "above" : "below"} ${money(px)}, the price you ${up ? "buy" : "short"} at` };
       if (sl && (up ? sl >= px : sl <= px)) return { error: `Stop loss has to be ${up ? "below" : "above"} ${money(px)}, the price you ${up ? "buy" : "short"} at` };
     }
-    return { s, side, type, limit, stop, trailPct, shares, total, all, px, tp, sl, tif: type === "market" ? "day" : tradeTif, power: m.power };
+    return { s, side, type, limit, stop, trailPct, shares, total, fee, all, px, tp, sl, tif: type === "market" ? "day" : tradeTif, power: m.power };
   }
   function renderAfter() {
     const r = readTrade(), el = $("tradeAfter");
     el.classList.toggle("bad", !!r.error && !r.empty);
     if (r.error) { el.textContent = r.empty ? "" : r.error; return; }
     const p = demo.pos[tradeT], avg = p && p.shares ? p.cost / p.shares : 0;
-    el.textContent = r.side === "buy" ? `Buying power left: about ${money(Math.max(0, r.power - r.total))}`
-      : r.side === "short" ? `Deposit held: ${money(SHORT_DEPOSIT * r.total)} · buying power left: about ${money(Math.max(0, r.power - SHORT_DEPOSIT * r.total))}`
-      : r.side === "sell" ? `You would get about ${money(r.total)} · ${(r.px - avg) * r.shares >= 0 ? "gain" : "loss"} on these shares: about ${signed((r.px - avg) * r.shares)}`
-      : `It would cost about ${money(r.total)} · ${(avg - r.px) * r.shares >= 0 ? "gain" : "loss"} on this short: about ${signed((avg - r.px) * r.shares)}`;
+    const g = (r.side === "sell" ? (r.px - avg) * r.shares : (avg - r.px) * r.shares) - r.fee, feeWords = `fee about ${money(r.fee)}`;      // (v12.2: with the fee)
+    el.textContent = r.side === "buy" ? `Buying power left: about ${money(Math.max(0, r.power - r.total - r.fee))} · ${feeWords}`
+      : r.side === "short" ? `Deposit held: ${money(SHORT_DEPOSIT * r.total)} · buying power left: about ${money(Math.max(0, r.power - SHORT_DEPOSIT * r.total - r.fee))} · ${feeWords}`
+      : r.side === "sell" ? `You would get about ${money(r.total - r.fee)} · ${feeWords} · ${g >= 0 ? "gain" : "loss"} on these shares: about ${signed(g)}`
+      : `It would cost about ${money(r.total + r.fee)} · ${feeWords} · ${g >= 0 ? "gain" : "loss"} on this short: about ${signed(g)}`;
   }
   function reviewHtml(r) {
     const rows = [["Order", `${SIDE_WORDS[r.side][0]} ${r.s.ticker}`], ["Type", TYPE_WORDS[r.type] + (r.type === "trail" ? " " + r.trailPct + "%" : "")]];
@@ -7080,11 +7149,12 @@
     if (r.stop) rows.push(["Stop price", money(r.stop)]);
     rows.push(["Shares", (r.all ? "all, " : "") + fmtShares(r.shares)]);
     rows.push([buyish(r.side) ? "Estimated cost" : "Estimated money in", money(r.total)]);
+    rows.push(["Fee (estimated)", money(r.fee)]);
     if (r.side === "short") rows.push(["Deposit held", money(SHORT_DEPOSIT * r.total)]);
     if (r.tp) rows.push(["Take profit at", money(r.tp)]);
     if (r.sl) rows.push(["Stop loss at", money(r.sl)]);
     rows.push(["Good for", r.tif === "day" ? "Today only" : `Until cancelled (up to ${GTC_DAYS} days)`]);
-    if (r.side === "buy" || r.side === "short") rows.push(["Buying power after", money(Math.max(0, r.power - (r.side === "buy" ? 1 : SHORT_DEPOSIT) * r.total))]);
+    if (r.side === "buy" || r.side === "short") rows.push(["Buying power after", money(Math.max(0, r.power - (r.side === "buy" ? 1 : SHORT_DEPOSIT) * r.total - r.fee))]);
     return rows.map(([k, v]) => `<div class="rv"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join("");
   }
   const reviewNote = (r) => (r.type === "market" ? "Estimated at the price now. A market order goes through at the next real price, which can be a little different."
