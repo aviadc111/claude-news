@@ -343,6 +343,33 @@ const newerRunWaiting = async () => (await otherRuns()).some(run => run.run_numb
 const olderRunRunning = async () => (await otherRuns()).some(run => run.run_number < Number(process.env.GITHUB_RUN_NUMBER));
 
 // ----------------------------------------------------------------------------- WhatsApp
+// The WhatsApp Web version the watcher says it is. WhatsApp refuses an old one: the connection
+// then closes at once with code 405. It is read from WhatsApp's own site; the library's list is
+// only the second choice (on 2026-12-06 that list vanished, the built-in number was too old, and
+// the watcher was shut out for half a day), and the library's built-in number the last.
+let versionSaid = '';
+async function waVersion() {
+  let found = null;
+  try {
+    const r = await fetch('https://web.whatsapp.com/sw.js', {
+      headers: { 'sec-fetch-site': 'none', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    const m = r.ok && (await r.text()).match(/\\?"client_revision\\?":\s*(\d+)/);
+    if (m) found = { version: [2, 3000, Number(m[1])], from: 'WhatsApp itself' };
+  } catch { /* the second choice follows */ }
+  if (!found) {
+    try {
+      const v = await fetchLatestBaileysVersion();
+      if (v?.version && v.isLatest) found = { version: v.version, from: 'the library\'s list' };
+    } catch { /* the last choice follows */ }
+  }
+  if (!found) found = { version: undefined, from: 'the library\'s built-in number (may be too old)' };
+  const said = `${found.version ? found.version.join('.') : 'default'} from ${found.from}`;
+  if (said !== versionSaid) { versionSaid = said; log('WhatsApp version:', said); }
+  return found.version;
+}
+
 async function connect(onUpdate, onMessages, wire) {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   // While pairing, the library's own log helps to see where linking fails. The job's log is
@@ -350,9 +377,9 @@ async function connect(onUpdate, onMessages, wire) {
   const masked = { write: (s) => process.stdout.write(String(s).replace(/\d{7,}/g, '***')) };
   // While watching, the library stays silent: its error lines carry message ids and phone numbers.
   const logger = MODE.startsWith('login') ? pino({ level: 'info', base: null }, masked) : pino({ level: 'silent' });
-  const { version } = await fetchLatestBaileysVersion();
+  const version = await waVersion();
   const sock = makeWASocket({
-    version,
+    ...(version ? { version } : {}),
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore ? makeCacheableSignalKeyStore(state.keys, logger) : state.keys },
     logger,
     browser: Browsers.ubuntu('Chrome'),
