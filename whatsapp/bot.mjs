@@ -431,10 +431,10 @@ function nextTraining(trainings) {
   return { at: t.at, date: t.date, time: t.time, remind: hhmm(t.at - CONFIG.reminderMinutesBefore * 60_000),
     poll: hhmm(t.at + CONFIG.pollMinutesAfter * 60_000), lecture: !!t.lecture, cancelled: !t.lecture && t.poll === 'cancelled' };
 }
-async function publishPage(people, next) {
+async function publishPage(people, next, owner) {
   const url = process.env.EQUIP_URL, key = process.env.EQUIP_KEY;
   if (!url || !key) return false;
-  const body = JSON.stringify({ at: Date.now(), people, next });
+  const body = JSON.stringify({ at: Date.now(), people, next, owner });
   const ts = String(Math.floor(Date.now() / 1000));
   const sig = crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(`${ts}.${body}`).digest('hex');
   const r = await fetch(`${url.replace(/\/$/, '')}/api/ingest`, {
@@ -607,25 +607,25 @@ async function watch() {
         const people = pageData(data, state.groupId, pageKey);
         const { at: nextAt, ...next } = nextTraining(state.trainings) || {};
         if (next.date && !next.lecture && !next.cancelled) {
-          // the 5 who take the equipment: from the trainer's "who comes" poll, the ones who took
-          // the least. The list follows the votes until the training starts, then stays as it is.
-          let ids = data.picks[next.date];
-          next.fixed = !!ids || Date.now() >= nextAt;
-          if (!ids) {
-            ids = pickTakers(data, state.groupId, next.date, sha256hex);
-            if (ids && next.fixed) { data.picks[next.date] = ids; changed = true; }
-          }
-          const coming = comingTo(data, state.groupId, next.date);
-          next.takers = ids ? ids.map(id => pageKeyOf(data, id, pageKey)) : null;
-          next.coming = coming ? coming.length : null;
+          // who takes the equipment: the page gets everybody who said they come on the trainer's
+          // "who comes" poll, the ones who took the least first. The page itself picks the 5, only
+          // from people who already got into it, and keeps the list as it is once the training starts.
+          const order = pickTakers(data, state.groupId, next.date, sha256hex, Infinity);
+          next.at = nextAt;
+          next.fixed = Date.now() >= nextAt;
+          next.order = order ? order.map(id => pageKeyOf(data, id, pageKey)) : null;
+          next.coming = order ? order.length : null;
         }
+        // the person this watcher runs for: the only one who can take people off the list on the page
+        const mine = String(sock?.user?.id || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+        const owner = mine ? pageKey(`phone:${mine}`) : null;
         for (const d of Object.keys(data.picks)) if (d < isoDaysAgo(60)) { delete data.picks[d]; changed = true; }
         for (const [id, p] of Object.entries(data.attend)) {      // old "who comes" polls and their votes go
           if (p.date < isoDaysAgo(60)) { delete data.attend[id]; delete data.votes[id]; changed = true; }
         }
-        const h = sha256hex(JSON.stringify([people, next])), last = data.published.page;
+        const h = sha256hex(JSON.stringify([people, next, owner])), last = data.published.page;
         if (!last || last.h !== h || Date.now() - last.at > 24 * 3600_000) {
-          const sent = await publishPage(people, next.date ? next : null).catch(() => false);
+          const sent = await publishPage(people, next.date ? next : null, owner).catch(() => false);
           if (sent) { data.published.page = { h, at: Date.now() }; changed = true; }
           if (pageOk !== sent) log(sent ? 'the table for the page is sent' : 'could not send the table to the page');
           pageOk = sent;

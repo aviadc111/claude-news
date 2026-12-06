@@ -13,7 +13,7 @@
 //   names:   { personId: "name typed in the sheet" }
 //   published: { tab: { h, at } }                                           what the sheet was last given
 //   attend:  { pollMessageId: { chat, date, options, secret, creators, at } }  the trainer's "who comes" polls
-//   picks:   { date: [personId] }                                           the 5 who take the equipment, fixed at the start
+//   picks:   { date: [personId] }                                           unused since 2026-12-06: the page picks the 5 and keeps them
 // }
 // Votes on "who comes" polls sit in `votes` too, but only `polls` (the equipment polls) are counted
 // as equipment.
