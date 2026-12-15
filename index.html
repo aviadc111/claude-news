@@ -377,17 +377,48 @@
   .notesempty svg { width: 54px; height: 54px; color: var(--accent); opacity: .85; display: block; margin: 0 auto 10px; }
   .notesempty strong { display: block; color: var(--fg); font-size: 16px; margin-bottom: 4px; }
   #notes .note { margin: 18px 4px 0; text-align: center; }
-  .vislist { list-style: none; margin: 4px 0 12px; padding: 0; max-height: 62vh; overflow-y: auto; }
-  .vislist > li { border-bottom: 1px solid var(--line); }
-  .vislist > li:last-child { border-bottom: 0; }
-  .vislist .vrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; padding: 12px 2px; background: none; color: var(--fg); text-align: start; border-radius: 0; font: inherit; }
-  .vislist .vname { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; text-align: left; }
-  .vislist .vname.unnamed { color: var(--muted); font-weight: 500; }
-  .vislist .vtag { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; align-self: center; }
-  .vislist .vmeta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
-  .vislist .vday { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 14px 2px 4px; border-bottom: 0; }
-  .vislist form { display: grid; gap: 8px; padding: 0 2px 12px; }
-  .askbox input[type=text], .vislist input[type=text] { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--fg); font: inherit; font-size: 16px; }
+  /* v12.5: website visitors. Grouped rounded blocks like the rest of the app; the visitor's
+     initial in a round coloured badge; visit times one per row. */
+  .vblock { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border-radius: 14px; overflow: hidden; }
+  .vblock > li + li { border-top: .5px solid var(--line); }
+  .vrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; background: none; color: var(--fg); text-align: left; border-radius: 0; font: inherit; min-height: 56px; }
+  .vrow:active { background: var(--press, var(--line)); }
+  .vav { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 600;
+         background: color-mix(in srgb, var(--vc, var(--muted)) 24%, transparent); color: var(--vc, var(--muted)); }
+  .vav svg { width: 19px; height: 19px; }
+  .vav.big { width: 56px; height: 56px; font-size: 24px; }
+  .vav.big svg { width: 28px; height: 28px; }
+  .vav.sm { width: 26px; height: 26px; font-size: 13px; }
+  .msg .kico .vav.sm svg { width: 15px; height: 15px; stroke-width: 2; }
+  .vmain { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+  .vname { text-align: left; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vname.unnamed { color: var(--muted); font-weight: 500; }
+  .vsub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vcount { flex: 0 0 auto; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .vchev { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted); opacity: .7; }
+  .vhead { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 4px 6px; }
+  .vhead:first-child { margin-top: 2px; }
+  .vtime { flex: 0 0 auto; width: 52px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .vpage { flex: 1 1 auto; font-size: 15px; }
+  .vlen { flex: 0 0 auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .vtimes .vrow { min-height: 46px; padding-block: 9px; }
+  .vsession + .vsession { margin-top: 8px; }
+  #visBody { display: grid; align-content: start; }
+  .vback { justify-self: start; display: inline-flex; align-items: center; gap: 2px; padding: 4px 8px 4px 2px; background: none; color: var(--accent); font-size: 16px; font-weight: 500; }
+  .vback svg { width: 20px; height: 20px; }
+  .vtop { display: flex; align-items: center; gap: 14px; margin: 6px 0 4px; }
+  .vtop h3 { margin: 0; font-size: 22px; font-weight: 700; overflow-wrap: anywhere; text-align: left; }
+  .vtop .vsub { white-space: normal; }
+  .vedit { display: grid; gap: 8px; margin-top: 10px; }
+  .vedit input { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; background: var(--surface-2); color: var(--fg); font: inherit; font-size: 16px; }
+  .vempty { color: var(--muted); font-size: 15px; padding: 18px 4px; text-align: center; }
+  /* a visit alert, opened: its facts in one block, then its visitor */
+  .vfacts { list-style: none; margin: 0; padding: 0 14px; background: var(--surface-2); border-radius: 14px; }
+  .vfacts li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; font-size: 15px; }
+  .vfacts li + li { border-top: .5px solid var(--line); }
+  .vfacts .k { color: var(--muted); }
+  .vfacts .v { text-align: right; font-weight: 500; }
+  #msgVisit.vbox { border-top: 0; margin-top: 10px; padding-top: 0; gap: 10px; }
   .chartsbtn.visitors { --bc: var(--accent); }
   .askbox { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; display: grid; gap: 8px; }
   .askbox .k { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -1676,9 +1707,7 @@
 <div id="visBg" class="sheet-bg" hidden></div>
 <section id="visSheet" class="sheet" hidden aria-label="Website visitors">
   <div class="grab"></div>
-  <h2>Visitors</h2>
-  <p id="visSum" class="holdsum"></p>
-  <ul id="visList" class="vislist"></ul>
+  <div id="visBody"></div>
   <div class="row"><button type="button" id="visClose" class="ghost">Done</button></div>
 </section>
 
@@ -1735,7 +1764,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.4";
+  const APP_VERSION = "12.5";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1991,27 +2020,47 @@
     $("askForm").addEventListener("submit", (e) => { e.preventDefault(); go($("askText").value); });
   }
 
-  // ---- visitor names (v12.3) -------------------------------------------------------
+  // ---- website visitors (v12.3 to v12.5) -------------------------------------------------
   // A visit alert from one of the user's websites names its visitor by a short tag ("Visitor: E8FE":
-  // the same device on the same network). In the opened alert the user can give the tag a name
-  // ("Me", "Dana from HOT"). The name is kept by the visit helper on AWS (Websites/tools/
-  // visits_notifier.py), so every phone shows it and the next alerts carry it. The request is signed
-  // with a key that reached this phone only inside an encrypted visit alert; the worker keeps it
-  // ("__visitkey", with the helper's address). The names are copied here (cn.visitors) and asked
-  // for again when the app comes to the front, at most every 5 minutes.
+  // the same device on the same network). The user can give a tag a name ("Me", "Dana from HOT").
+  // Names, and the time and page of each page open, are kept by the visit helper on AWS
+  // (Websites/tools/visits_notifier.py), so every phone shows the same and the next alerts carry
+  // the name. Requests are signed with a key that reached this phone only inside an encrypted
+  // visit alert; the worker keeps it ("__visitkey", with the helper's address). The list is copied
+  // here (cn.visitors) and asked for again when the app comes to the front, at most every 5 minutes.
+  // v12.5 ("just show the name and times he got in; pressing the name opens the times"): the
+  // Visitors list shows names and visit counts; a visitor's page lists every page open by day.
   let visitors = {};
   try { visitors = JSON.parse(ls.get("cn.visitors", "{}")) || {}; } catch { visitors = {}; }
   const visitTag = (m) => { if (!m || m.project !== "Websites") return null; const x = /^Visitor: (?:.* \()?([0-9A-F]{4})\)?$/m.exec(m.body || ""); return x ? x[1] : null; };
   const visitorName = (tag) => (visitors[tag] && typeof visitors[tag].name === "string" ? visitors[tag].name : "");
+  const visitField = (m, k) => ((new RegExp("^" + k + ": (.+)$", "m").exec(m.body || "") || [])[1] || "").trim();
+  const visitWho = (tag) => visitorName(tag) || "Visitor " + tag;
   function shownMsg(m) {                                     // a visit alert says the visitor's name as it is now
     const tag = visitTag(m);
     if (!tag) return { title: m.title || "", body: m.body || "" };
-    const name = visitorName(tag), site = (/^Site: (.+)$/m.exec(m.body || "") || [])[1] || "";
+    const site = visitField(m, "Site");
     return {
-      title: site ? (name ? `${name} opened ${site}` : `${site} opened`) : (m.title || ""),
-      body: (m.body || "").replace(/^Visitor: .*$/m, "Visitor: " + (name ? `${name} (${tag})` : tag)),
+      title: site ? `${visitWho(tag)} opened ${site}` : (m.title || ""),
+      body: [visitField(m, "Page"), visitField(m, "Device"), visitField(m, "Browser")].filter(Boolean).join(" · "),
+      visit: true,
     };
   }
+  const V_ICON = { person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
+    chev: '<svg class="vchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>' };
+  function visAvatar(tag, big) {                             // the name's first letter on the visitor's own colour; no name: a plain figure
+    const name = visitorName(tag), n = parseInt(tag, 16) % 8 + 1;
+    const letter = name ? [...name.trim()][0].toUpperCase() : "";
+    return `<span class="vav${big ? " " + (big === true ? "big" : big) : ""}" style="--vc:${name ? `var(--s${n})` : "var(--muted)"}" aria-hidden="true">${letter ? esc(letter) : V_ICON.person}</span>`;
+  }
+  function visitSessions(tag) {                              // page opens, grouped into visits (more than 30 minutes apart = a new visit)
+    const v = visitors[tag] || {}, hits = (Array.isArray(v.hits) ? v.hits : []).filter((h) => Array.isArray(h) && h[0] > 0).sort((x, y) => x[0] - y[0]);
+    const out = [];
+    hits.forEach(([t, p]) => { const last = out[out.length - 1]; if (last && t - last.end <= 1800) { last.hits.push([t, p]); last.end = t; } else out.push({ start: t, end: t, hits: [[t, p]] }); });
+    return out;
+  }
+  const visitCount = (tag) => visitSessions(tag).length || ((visitors[tag] || {}).opens ? 1 : 0);
   async function visitKey() {
     const k = await stateGet("__visitkey");
     return k && typeof k.key === "string" && typeof k.url === "string" && /^https:\/\/[a-z0-9.-]+\.on\.aws\/?$/.test(k.url) ? k : null;
@@ -2029,7 +2078,7 @@
     ls.set("cn.visitors", JSON.stringify(visitors));
     render();
     const m = openMsgId && messages.get(openMsgId);
-    if (m && visitTag(m)) { const sm = shownMsg(m); $("msgTitle").textContent = sm.title; $("msgText").textContent = sm.body; renderVisit(m); }
+    if (m && visitTag(m)) { const sm = shownMsg(m); $("msgTitle").textContent = sm.title; renderVisit(m); }
     if (!$("visSheet").hidden && !visEditing) renderVisitors();
   }
   let visitorsAsked = 0;
@@ -2041,95 +2090,107 @@
       const d = await visitAsk("names", "", ""), next = {};
       (Array.isArray(d.visitors) ? d.visitors : []).forEach((v) => {
         if (v && /^[0-9A-F]{4}$/.test(v.tag)) next[v.tag] = { name: String(v.name || "").slice(0, 40), opens: Number(v.opens) || 0, device: String(v.device || "").slice(0, 40),
-          browser: String(v.browser || "").slice(0, 40), lang: String(v.lang || "").slice(0, 30), site: String(v.site || "").slice(0, 40), first: Number(v.first) || 0, seen: Number(v.seen) || 0 };
+          browser: String(v.browser || "").slice(0, 40), lang: String(v.lang || "").slice(0, 30), site: String(v.site || "").slice(0, 40), first: Number(v.first) || 0, seen: Number(v.seen) || 0,
+          hits: (Array.isArray(v.hits) ? v.hits : []).filter((h) => Array.isArray(h)).slice(-150).map((h) => [Number(h[0]) || 0, String(h[1] || "").slice(0, 30)]) };
       });
       if (JSON.stringify(next) === JSON.stringify(visitors)) return;
       visitors = next; visitorsChanged();
-    } catch { /* offline: the names kept here are shown */ }
+    } catch { /* offline: what is kept here is shown */ }
   }
   document.addEventListener("visibilitychange", () => visitorsSync(false));
   setTimeout(() => visitorsSync(true), 1500);
-  async function renderVisit(m) {                            // the naming box inside an opened visit alert
+
+  // An opened visit alert: its facts in one block, then its visitor (a tap opens the visitor's page).
+  async function renderVisit(m) {
     const box = $("msgVisit"), tag = visitTag(m);
-    if (!tag) { box.hidden = true; box.innerHTML = ""; return; }
-    const name = visitorName(tag), v = visitors[tag], key = await visitKey();
-    if (openMsgId !== m.id) return;
-    const head = `<div class="k">Visitor ${tag}${v && v.opens > 1 ? ` · ${v.opens} page opens` : ""}</div>`;
-    box.innerHTML = !key ? head + `<div class="d">You can name visitors on this phone after the next visit alert reaches it.</div>`
-      : head + `<form id="visitForm"><input type="text" id="visitName" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name, like Me or Dana from HOT" aria-label="Name for visitor ${tag}" value="${esc(name)}">
-          <div class="row"><button type="submit">${name ? "Change name" : "Save name"}</button>${name ? `<button type="button" class="ghost" id="visitClear">Remove name</button>` : ""}</div></form>
-        <div class="d">The name shows on all your phones and in the next alerts from this visitor.</div>`;
+    if (!tag) { box.hidden = true; box.innerHTML = ""; box.classList.remove("vbox"); return; }
+    const facts = [["Page", visitField(m, "Page")], ["Device", visitField(m, "Device")], ["Browser", visitField(m, "Browser")],
+                   ["Language", visitField(m, "Language")], ["Time", visitField(m, "Time")]].filter((f) => f[1]);
+    const n = visitCount(tag);
+    box.classList.add("vbox");
+    box.innerHTML = `<ul class="vfacts">${facts.map(([k, v]) => `<li><span class="k">${k}</span><span class="v">${esc(v)}</span></li>`).join("")}</ul>
+      <ul class="vblock"><li><button type="button" class="vrow" id="visitOpen">${visAvatar(tag)}<span class="vmain"><span class="vname${visitorName(tag) ? "" : " unnamed"}" dir="auto">${esc(visitWho(tag))}</span>
+        <span class="vsub">${visitorName(tag) ? "All visits" : "Give this visitor a name"}</span></span>${n ? `<span class="vcount">${n} visit${n === 1 ? "" : "s"}</span>` : ""}${V_ICON.chev}</button></li></ul>`;
     box.hidden = false;
-    sizeMsg();
-    if (!key) return;
-    const save = async (text) => {
-      text = String(text || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
-      if (text === name) { toast(text ? "That is already its name" : "Write a name first"); return; }
-      box.querySelectorAll("button, input").forEach((b) => { b.disabled = true; });
-      try {
-        await visitAsk("name", tag, text);
-        visitors[tag] = { ...(visitors[tag] || {}), name: text };
-        toast(text ? "Name saved" : "Name removed");
-        visitorsChanged();
-      } catch (e) { toast(e.message || "Could not save the name"); if (openMsgId === m.id) renderVisit(m); }
-    };
-    $("visitForm").addEventListener("submit", (e) => { e.preventDefault(); $("visitName").blur(); save($("visitName").value); });
-    if ($("visitClear")) $("visitClear").onclick = () => save("");
+    $("visitOpen").onclick = () => { const named = !!visitorName(tag); closeMsg(); openVisitors(tag, !named); };
+    if (openMsgId === m.id) sizeMsg();
   }
 
-  // ---- the list of visitors (v12.4) -------------------------------------------------
-  // "Visitors" in the Websites tab: everyone who opened one of the user's websites in the last 14
-  // days (the helper's list; robots and link previews are not in it), newest first, and the names
-  // given earlier to visitors who have not come back since. A tap on a visitor opens its name box.
-  let visEditing = null;
-  const agoLong = (sec) => { const ms = sec * 1000, d = Math.floor((Date.now() - ms) / 86400000); return d < 1 ? fmtAgo(ms) : d === 1 ? "yesterday" : `${d} days ago`; };
+  // The Visitors sheet: the list (names and visit counts), or one visitor's page (every page open, by day).
+  let visEditing = null, visShowing = null;
+  const visDay = (sec) => {
+    const d = new Date(sec * 1000), today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    return days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  };
+  const visClock = (sec) => new Date(sec * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   function renderVisitors() {
-    const list = $("visList"), cut = Date.now() / 1000 - 14 * 86400;
+    const body = $("visBody");
+    if (visShowing && visitors[visShowing]) return renderVisitor(visShowing);
+    visShowing = null;
+    const cut = Date.now() / 1000 - 14 * 86400;
     const all = Object.entries(visitors).map(([tag, v]) => ({ tag, ...v }));
     const recent = all.filter((v) => v.seen >= cut).sort((a, b) => b.seen - a.seen);
     const older = all.filter((v) => v.seen < cut && v.name).sort((a, b) => a.name.localeCompare(b.name));
-    $("visSum").textContent = recent.length ? `${recent.length} visitor${recent.length === 1 ? "" : "s"} in the last 14 days · tap one to name it` : "";
-    const row = (v) => {
-      const meta = v.seen >= cut
-        ? [[v.device, v.browser, v.lang].filter(Boolean).join(" · "), `${v.opens || 1} page open${v.opens === 1 ? "" : "s"}`, "last " + agoLong(v.seen)].filter(Boolean).join(" · ")
-        : "No visits in the last 14 days";
-      const edit = visEditing === v.tag ? `<form data-form="${v.tag}"><input type="text" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name, like Me or Dana from HOT" aria-label="Name for visitor ${v.tag}" value="${esc(v.name || "")}">
-          <div class="row"><button type="submit">${v.name ? "Change name" : "Save name"}</button>${v.name ? `<button type="button" class="ghost" data-clear="${v.tag}">Remove name</button>` : ""}<button type="button" class="ghost" data-cancel>Cancel</button></div></form>` : "";
-      return `<li><button type="button" class="vrow" data-tag="${v.tag}" aria-expanded="${visEditing === v.tag}">
-        <span class="vname${v.name ? "" : " unnamed"}" dir="auto">${v.name ? esc(v.name) : "No name yet"}</span><span class="vtag">${v.tag}</span>
-        <span class="vmeta">${esc(meta)}</span></button>${edit}</li>`;
-    };
-    list.innerHTML = !all.length ? `<li class="vday">No visitors yet</li>`
-      : recent.map(row).join("") + (older.length ? `<li class="vday">Named earlier</li>` + older.map(row).join("") : "");
-    list.querySelectorAll(".vrow").forEach((b) => b.onclick = () => { visEditing = visEditing === b.dataset.tag ? null : b.dataset.tag; renderVisitors(); const i = list.querySelector("form input"); if (i) i.focus(); });
-    list.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => { visEditing = null; renderVisitors(); });
-    const save = async (tag, text, form) => {
+    const row = (v) => { const n = visitCount(v.tag); return `<li><button type="button" class="vrow" data-tag="${v.tag}">${visAvatar(v.tag)}
+      <span class="vmain"><span class="vname${v.name ? "" : " unnamed"}" dir="auto">${esc(visitWho(v.tag))}</span></span>
+      <span class="vcount">${n ? `${n} visit${n === 1 ? "" : "s"}` : ""}</span>${V_ICON.chev}</button></li>`; };
+    body.innerHTML = `<h2>Visitors</h2>`
+      + (!recent.length && !older.length ? `<p class="vempty">${visNoKey ? "This phone has no visitor key yet. It comes with the next visit alert." : "No visitors in the last 14 days"}</p>`
+        : (recent.length ? `<div class="vhead">Last 14 days</div><ul class="vblock">${recent.map(row).join("")}</ul>` : "")
+          + (older.length ? `<div class="vhead">Named earlier</div><ul class="vblock">${older.map(row).join("")}</ul>` : ""));
+    body.querySelectorAll(".vrow[data-tag]").forEach((b) => b.onclick = () => { visShowing = b.dataset.tag; visEditing = null; renderVisitors(); $("visSheet").scrollTop = 0; });
+  }
+  function renderVisitor(tag) {
+    const v = visitors[tag] || {}, body = $("visBody"), sessions = visitSessions(tag).reverse(), name = visitorName(tag);
+    const facts = [v.device, v.browser, v.lang].filter(Boolean).join(" · ");
+    let days = "", lastDay = "";
+    sessions.forEach((s) => {
+      const day = visDay(s.start);
+      if (day !== lastDay) { days += `<div class="vhead">${esc(day)}</div>`; lastDay = day; }
+      const mins = Math.round((s.end - s.start) / 60);
+      days += `<ul class="vblock vtimes vsession" aria-label="Visit at ${visClock(s.start)}">${s.hits.map(([t, p], i) => `<li><div class="vrow"><span class="vtime">${visClock(t)}</span><span class="vpage">${esc(p || "Page")}</span>${i === 0 && s.hits.length > 1 ? `<span class="vlen">${mins < 1 ? "under a minute" : mins + " min"}</span>` : ""}</div></li>`).join("")}</ul>`;
+    });
+    body.innerHTML = `<button type="button" class="vback" id="visBack">${V_ICON.back}Visitors</button>
+      <div class="vtop">${visAvatar(tag, true)}<div class="vmain"><h3 dir="auto">${esc(visitWho(tag))}</h3><span class="vsub">${esc([facts, name ? tag : ""].filter(Boolean).join(" · "))}</span></div></div>
+      ${visEditing === tag ? `<form class="vedit" id="visEdit"><input type="text" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name, like Me or Dana from HOT" aria-label="Name for visitor ${tag}" value="${esc(name)}">
+          <div class="row"><button type="submit">Save</button>${name ? `<button type="button" class="ghost" id="visClear">Remove name</button>` : ""}<button type="button" class="ghost" id="visCancel">Cancel</button></div></form>`
+        : `<div class="row"><button type="button" class="ghost" id="visRename">${name ? "Change name" : "Give a name"}</button></div>`}
+      ${days || `<p class="vempty">No visit times kept for this visitor yet</p>`}`;
+    $("visBack").onclick = () => { visShowing = null; visEditing = null; renderVisitors(); };
+    if ($("visRename")) $("visRename").onclick = () => { visEditing = tag; renderVisitor(tag); const i = $("visEdit").querySelector("input"); i.focus(); };
+    if (!$("visEdit")) return;
+    const form = $("visEdit");
+    const save = async (text) => {
       text = String(text || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
-      if (text === visitorName(tag)) { toast(text ? "That is already its name" : "Write a name first"); return; }
+      if (text === name) { if (!text) toast("Write a name first"); else { visEditing = null; renderVisitor(tag); } return; }
       form.querySelectorAll("button, input").forEach((b) => { b.disabled = true; });
       try {
         await visitAsk("name", tag, text);
         visitors[tag] = { ...(visitors[tag] || {}), name: text };
         toast(text ? "Name saved" : "Name removed");
-        visEditing = null; visitorsChanged(); renderVisitors();
+        visEditing = null; visitorsChanged(); renderVisitor(tag);
       } catch (e) { toast(e.message || "Could not save the name"); form.querySelectorAll("button, input").forEach((b) => { b.disabled = false; }); }
     };
-    list.querySelectorAll("form[data-form]").forEach((f) => {
-      f.addEventListener("submit", (e) => { e.preventDefault(); const i = f.querySelector("input"); i.blur(); save(f.dataset.form, i.value, f); });
-      const c = f.querySelector("[data-clear]"); if (c) c.onclick = () => save(f.dataset.form, "", f);
-    });
+    form.addEventListener("submit", (e) => { e.preventDefault(); const i = form.querySelector("input"); i.blur(); save(i.value); });
+    if ($("visClear")) $("visClear").onclick = () => save("");
+    $("visCancel").onclick = () => { visEditing = null; renderVisitor(tag); };
   }
-  async function openVisitors() {
-    visEditing = null;
+  let visNoKey = false;
+  async function openVisitors(tag, edit) {
+    visShowing = typeof tag === "string" ? tag : null;
+    visEditing = visShowing && edit ? visShowing : null;
     const key = await visitKey();
+    visNoKey = !key;
+    if (visShowing && !visitors[visShowing]) visitors[visShowing] = { name: "", opens: 0, hits: [] };      // a visitor the list has not caught up with yet
     renderVisitors();
-    if (!key) $("visSum").textContent = "This phone has no visitor key yet. It comes with the next visit alert.";
     freshStart($("visSheet"));
-    $("visSheet").hidden = false; $("visBg").hidden = false;
+    $("visSheet").hidden = false; $("visBg").hidden = false; $("visSheet").scrollTop = 0;
+    if (visEditing && $("visEdit")) $("visEdit").querySelector("input").focus();
     if (key) visitorsSync(true).then(() => { if (!$("visSheet").hidden && !visEditing) renderVisitors(); });
   }
-  function closeVisitors() { visEditing = null; $("visSheet").hidden = true; $("visBg").hidden = true; }
-  $("visitorsBtn").onclick = openVisitors;
+  function closeVisitors() { visEditing = null; visShowing = null; $("visSheet").hidden = true; $("visBg").hidden = true; }
+  $("visitorsBtn").onclick = () => openVisitors();
 
   // ---- my notes ---------------------------------------------------------------------
   // The user's own notes about the app. They are kept on this phone only (cn.notes) and are
@@ -2592,7 +2653,7 @@
       feedShown.add(m.id);
       const sm = shownMsg(m);
       html += `<li class="msg${slide ? " in" : ""}${isNewMsg(m) ? " new" : ""}" style="--kc:${kind[1]}${slide ? ";--i:" + Math.min(fresh++, 7) : ""}" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(sm.title)}">
-        <span class="kico" aria-hidden="true">${MSG_ICONS[kind[0]]}</span>
+        <span class="kico" aria-hidden="true">${visitTag(m) ? visAvatar(visitTag(m), "sm") : MSG_ICONS[kind[0]]}</span>
         <div class="mtxt">
         <div class="meta"><span>${esc(label(m.project))}</span><span data-ago="${m.time}">${fmtAgo(m.time)}</span></div>
         <div class="title">${esc(sm.title)}</div>
@@ -2738,7 +2799,7 @@
     const shown = shownMsg(m);
     $("msgTitle").textContent = shown.title;
     fillMsgTimes(m);
-    $("msgText").textContent = shown.body; $("msgText").hidden = !shown.body;
+    $("msgText").textContent = shown.body; $("msgText").hidden = !shown.body || !!shown.visit;
     if (m.url) { $("msgLink").href = m.url; $("msgLink").hidden = false; } else { $("msgLink").removeAttribute("href"); $("msgLink").hidden = true; }
     $("msgLink").textContent = isDemoMsg(m) ? "Open the demo account" : "Open link";
     $("msgLink").onclick = isDemoMsg(m) ? (e) => { e.preventDefault(); closeMsg(); openDemo(); } : null;
@@ -7544,7 +7605,7 @@
   const msgSwipe = swipeToClose($("msgSheet"), "down", closeMsg, $("msgBg"), $("msgScroll"));
   const settingsSwipe = swipeToClose($("sheet"), "down", () => openSheet(false), $("sheetBg"));
   const holdSwipe = swipeToClose($("hold"), "down", closeHold, $("holdBg"));
-  const visSwipe = swipeToClose($("visSheet"), "down", closeVisitors, $("visBg"), $("visList"));
+  const visSwipe = swipeToClose($("visSheet"), "down", closeVisitors, $("visBg"));
   $("visBg").onclick = $("visClose").onclick = visSwipe.out;
   $("msgBg").onclick = $("msgClose").onclick = msgPopOut;     // v11.4 (a swipe down still lets it glide away)
   $("sheetBg").onclick = settingsSwipe.out;
