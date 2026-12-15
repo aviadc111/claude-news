@@ -1,5 +1,5 @@
 /* Claude News service worker: offline shell + push notifications. */
-const CACHE = "claude-news-v119";
+const CACHE = "claude-news-v120";
 const STATE = "claude-news-state";          // small notes shared with the page; kept across updates
 const SHELL = ["./", "./index.html", "./config.js", "./manifest.webmanifest",
                "./icons/icon-192.png", "./icons/icon-512.png", "./icons/logo.svg"];
@@ -119,6 +119,11 @@ self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     // The key of the chat with Claude on the PC arrives this way, once: encrypted for this phone
     // by the push itself. It is kept for the page ("__chatkey") and is not a ping.
+    // A visit alert from the user's websites carries the key that signs visitor names (v12.3), kept
+    // for the page ("__visitkey"); the alert itself is a normal message.
+    if (data.visitKey && typeof data.visitKey.key === "string" && typeof data.visitKey.url === "string") {
+      try { await (await caches.open(STATE)).put(stateUrl("__visitkey"), asJson({ key: data.visitKey.key, url: data.visitKey.url })); } catch (e) { /* the next alert brings it again */ }
+    }
     if (data.chatKey && typeof data.chatKey.key === "string") {
       try { await (await caches.open(STATE)).put(stateUrl("__chatkey"), asJson({ id: String(data.chatKey.id || ""), key: data.chatKey.key })); } catch (e) { /* the app asks again */ }
     } else if (toChat) {

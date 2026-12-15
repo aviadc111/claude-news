@@ -309,7 +309,7 @@
   .mbar .mtimes b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   @media (prefers-reduced-motion: no-preference) { .mbar.on .mdot { animation: mpulse 2.4s ease-in-out infinite; } @keyframes mpulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--mc) 8%, transparent); } } }
   /* my notes */
-  .noteform textarea, .askbox textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--fg); font: inherit; font-size: 16px; line-height: 1.4; resize: vertical; }
+  .noteform textarea, .askbox textarea, .askbox input[type=text] { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--fg); font: inherit; font-size: 16px; line-height: 1.4; resize: vertical; }
   #notes .lead { color: var(--muted); font-size: 13px; margin: 0 2px 10px; }
   #noteAdd { margin-left: auto; flex: 0 0 auto; border-radius: 999px; padding: 9px 14px; display: inline-flex; gap: 6px; align-items: center; background: var(--accent); color: #241a00; font-size: 14px; white-space: nowrap; }
   #noteAdd svg { width: 15px; height: 15px; }
@@ -1674,6 +1674,7 @@
     <div class="text" id="msgText"></div>
     <a id="msgLink" target="_blank" rel="noopener" hidden>Open link</a>
     <div id="msgAsk" class="askbox" hidden></div>
+    <div id="msgVisit" class="askbox" hidden></div>
     <div id="msgSpace" aria-hidden="true"></div>
   </div>
   <button type="button" id="msgClose" class="ghost">Close</button>
@@ -1709,7 +1710,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.2";
+  const APP_VERSION = "12.3";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1963,6 +1964,90 @@
     };
     box.querySelectorAll("[data-opt]").forEach((b) => b.onclick = () => go(opts[Number(b.dataset.opt)]));
     $("askForm").addEventListener("submit", (e) => { e.preventDefault(); go($("askText").value); });
+  }
+
+  // ---- visitor names (v12.3) -------------------------------------------------------
+  // A visit alert from one of the user's websites names its visitor by a short tag ("Visitor: E8FE":
+  // the same device on the same network). In the opened alert the user can give the tag a name
+  // ("Me", "Dana from HOT"). The name is kept by the visit helper on AWS (Websites/tools/
+  // visits_notifier.py), so every phone shows it and the next alerts carry it. The request is signed
+  // with a key that reached this phone only inside an encrypted visit alert; the worker keeps it
+  // ("__visitkey", with the helper's address). The names are copied here (cn.visitors) and asked
+  // for again when the app comes to the front, at most every 5 minutes.
+  let visitors = {};
+  try { visitors = JSON.parse(ls.get("cn.visitors", "{}")) || {}; } catch { visitors = {}; }
+  const visitTag = (m) => { if (!m || m.project !== "Websites") return null; const x = /^Visitor: (?:.* \()?([0-9A-F]{4})\)?$/m.exec(m.body || ""); return x ? x[1] : null; };
+  const visitorName = (tag) => (visitors[tag] && typeof visitors[tag].name === "string" ? visitors[tag].name : "");
+  function shownMsg(m) {                                     // a visit alert says the visitor's name as it is now
+    const tag = visitTag(m);
+    if (!tag) return { title: m.title || "", body: m.body || "" };
+    const name = visitorName(tag), site = (/^Site: (.+)$/m.exec(m.body || "") || [])[1] || "";
+    return {
+      title: site ? (name ? `${name} opened ${site}` : `${site} opened`) : (m.title || ""),
+      body: (m.body || "").replace(/^Visitor: .*$/m, "Visitor: " + (name ? `${name} (${tag})` : tag)),
+    };
+  }
+  async function visitKey() {
+    const k = await stateGet("__visitkey");
+    return k && typeof k.key === "string" && typeof k.url === "string" && /^https:\/\/[a-z0-9.-]+\.on\.aws\/?$/.test(k.url) ? k : null;
+  }
+  async function visitAsk(action, tag, name) {
+    const k = await visitKey();
+    if (!k) throw new Error("This phone has no visitor key yet: it comes with the next visit alert");
+    const time = Date.now(), sig = await signAnswer(k.key, `${action}\n${tag}\n${name}\n${time}`);
+    const r = await fetch(k.url, { method: "POST", body: JSON.stringify({ action, tag, name, time, sig }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error ? "Not saved: " + d.error : "Not saved (" + r.status + ")");
+    return d;
+  }
+  function visitorsChanged() {
+    ls.set("cn.visitors", JSON.stringify(visitors));
+    render();
+    const m = openMsgId && messages.get(openMsgId);
+    if (m && visitTag(m)) { const sm = shownMsg(m); $("msgTitle").textContent = sm.title; $("msgText").textContent = sm.body; renderVisit(m); }
+  }
+  let visitorsAsked = 0;
+  async function visitorsSync(force) {
+    if (document.hidden || (!force && Date.now() - visitorsAsked < 5 * 60000)) return;
+    visitorsAsked = Date.now();
+    try {
+      if (!(await visitKey())) return;
+      const d = await visitAsk("names", "", ""), next = {};
+      (Array.isArray(d.visitors) ? d.visitors : []).forEach((v) => {
+        if (v && /^[0-9A-F]{4}$/.test(v.tag)) next[v.tag] = { name: String(v.name || "").slice(0, 40), opens: Number(v.opens) || 0, device: String(v.device || "").slice(0, 40) };
+      });
+      if (JSON.stringify(next) === JSON.stringify(visitors)) return;
+      visitors = next; visitorsChanged();
+    } catch { /* offline: the names kept here are shown */ }
+  }
+  document.addEventListener("visibilitychange", () => visitorsSync(false));
+  setTimeout(() => visitorsSync(true), 1500);
+  async function renderVisit(m) {                            // the naming box inside an opened visit alert
+    const box = $("msgVisit"), tag = visitTag(m);
+    if (!tag) { box.hidden = true; box.innerHTML = ""; return; }
+    const name = visitorName(tag), v = visitors[tag], key = await visitKey();
+    if (openMsgId !== m.id) return;
+    const head = `<div class="k">Visitor ${tag}${v && v.opens > 1 ? ` · ${v.opens} page opens` : ""}</div>`;
+    box.innerHTML = !key ? head + `<div class="d">You can name visitors on this phone after the next visit alert reaches it.</div>`
+      : head + `<form id="visitForm"><input type="text" id="visitName" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name, like Me or Dana from HOT" aria-label="Name for visitor ${tag}" value="${esc(name)}">
+          <div class="row"><button type="submit">${name ? "Change name" : "Save name"}</button>${name ? `<button type="button" class="ghost" id="visitClear">Remove name</button>` : ""}</div></form>
+        <div class="d">The name shows on all your phones and in the next alerts from this visitor.</div>`;
+    box.hidden = false;
+    sizeMsg();
+    if (!key) return;
+    const save = async (text) => {
+      text = String(text || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
+      if (text === name) { toast(text ? "That is already its name" : "Write a name first"); return; }
+      box.querySelectorAll("button, input").forEach((b) => { b.disabled = true; });
+      try {
+        await visitAsk("name", tag, text);
+        visitors[tag] = { ...(visitors[tag] || {}), name: text };
+        toast(text ? "Name saved" : "Name removed");
+        visitorsChanged();
+      } catch (e) { toast(e.message || "Could not save the name"); if (openMsgId === m.id) renderVisit(m); }
+    };
+    $("visitForm").addEventListener("submit", (e) => { e.preventDefault(); $("visitName").blur(); save($("visitName").value); });
+    if ($("visitClear")) $("visitClear").onclick = () => save("");
   }
 
   // ---- my notes ---------------------------------------------------------------------
@@ -2423,12 +2508,13 @@
       if (day !== lastDay) { html += `<li class="day">${day}</li>`; lastDay = day; }
       const kind = msgKind(m), slide = !quiet && !feedShown.has(m.id);      // only a message that arrives while the list is open slides in
       feedShown.add(m.id);
-      html += `<li class="msg${slide ? " in" : ""}${isNewMsg(m) ? " new" : ""}" style="--kc:${kind[1]}${slide ? ";--i:" + Math.min(fresh++, 7) : ""}" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(m.title)}">
+      const sm = shownMsg(m);
+      html += `<li class="msg${slide ? " in" : ""}${isNewMsg(m) ? " new" : ""}" style="--kc:${kind[1]}${slide ? ";--i:" + Math.min(fresh++, 7) : ""}" data-id="${esc(m.id)}" tabindex="0" role="button" aria-label="Open the message: ${esc(sm.title)}">
         <span class="kico" aria-hidden="true">${MSG_ICONS[kind[0]]}</span>
         <div class="mtxt">
         <div class="meta"><span>${esc(label(m.project))}</span><span data-ago="${m.time}">${fmtAgo(m.time)}</span></div>
-        <div class="title">${esc(m.title)}</div>
-        ${m.body ? `<div class="body">${esc(m.body)}</div>` : ""}
+        <div class="title">${esc(sm.title)}</div>
+        ${sm.body ? `<div class="body">${esc(sm.body)}</div>` : ""}
         ${askOf(m) ? `<div class="asktag">${answers[m.ask.id] ? "You answered: " + esc(answers[m.ask.id].text) : "Claude is waiting: tap to answer"}</div>` : ""}
         ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">Open link</a>` : ""}
         </div>
@@ -2567,13 +2653,15 @@
     if (!m) return;
     openMsgId = id;
     $("msgFrom").innerHTML = `<span class="dot" style="--pc:${projectColor(m.project)}"></span>${esc(label(m.project))}`;
-    $("msgTitle").textContent = m.title || "";
+    const shown = shownMsg(m);
+    $("msgTitle").textContent = shown.title;
     fillMsgTimes(m);
-    $("msgText").textContent = m.body || ""; $("msgText").hidden = !m.body;
+    $("msgText").textContent = shown.body; $("msgText").hidden = !shown.body;
     if (m.url) { $("msgLink").href = m.url; $("msgLink").hidden = false; } else { $("msgLink").removeAttribute("href"); $("msgLink").hidden = true; }
     $("msgLink").textContent = isDemoMsg(m) ? "Open the demo account" : "Open link";
     $("msgLink").onclick = isDemoMsg(m) ? (e) => { e.preventDefault(); closeMsg(); openDemo(); } : null;
     renderAsk(m);
+    renderVisit(m);
     freshStart($("msgSheet"));
     $("msgSheet").hidden = false; $("msgBg").hidden = false;
     sizeMsg();
@@ -7411,7 +7499,7 @@
     navigator.serviceWorker.addEventListener("message", (e) => {
       if (!e.data) return;
       if (e.data.type === "new-message" && isSystemMsg(e.data.message)) { dbDelete([e.data.message.id]); return; }   // from a worker of an older version
-      if (e.data.type === "new-message") { addMessages([e.data.message]); render(); if (!document.hidden) watchBanner(e.data.message); }
+      if (e.data.type === "new-message") { addMessages([e.data.message]); render(); if (!document.hidden) watchBanner(e.data.message); if (e.data.message && e.data.message.project === "Websites") visitorsSync(true); }
       if (e.data.type === "open-tab") {                      // the worker saw a notification tap
         markOpened([e.data.id]); stateDel("__open-tab");
         tapLog("opened " + e.data.project + " (the worker told the open app)");
