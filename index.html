@@ -377,6 +377,18 @@
   .notesempty svg { width: 54px; height: 54px; color: var(--accent); opacity: .85; display: block; margin: 0 auto 10px; }
   .notesempty strong { display: block; color: var(--fg); font-size: 16px; margin-bottom: 4px; }
   #notes .note { margin: 18px 4px 0; text-align: center; }
+  .vislist { list-style: none; margin: 4px 0 12px; padding: 0; max-height: 62vh; overflow-y: auto; }
+  .vislist > li { border-bottom: 1px solid var(--line); }
+  .vislist > li:last-child { border-bottom: 0; }
+  .vislist .vrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; padding: 12px 2px; background: none; color: var(--fg); text-align: start; border-radius: 0; font: inherit; }
+  .vislist .vname { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; text-align: left; }
+  .vislist .vname.unnamed { color: var(--muted); font-weight: 500; }
+  .vislist .vtag { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; align-self: center; }
+  .vislist .vmeta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+  .vislist .vday { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 14px 2px 4px; border-bottom: 0; }
+  .vislist form { display: grid; gap: 8px; padding: 0 2px 12px; }
+  .askbox input[type=text], .vislist input[type=text] { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--fg); font: inherit; font-size: 16px; }
+  .chartsbtn.visitors { --bc: var(--accent); }
   .askbox { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; display: grid; gap: 8px; }
   .askbox .k { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   .askbox .d { font-size: 12px; color: var(--muted); }
@@ -1372,6 +1384,10 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.6.2 4.5 2 4.5 4.8"/></svg>
     Check
   </button>
+  <button id="visitorsBtn" class="chartsbtn visitors" aria-label="Open the list of website visitors" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.6.2 4.5 2 4.5 4.8"/></svg>
+    Visitors
+  </button>
   <button id="reelsBtn" class="iconbtn" aria-label="The reels you shared" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M10 8.6v6.8l5.6-3.4Z"/></svg>
   </button>
@@ -1657,6 +1673,15 @@
   <p class="note">Saved on this phone only. It is not sent anywhere.</p>
 </section>
 
+<div id="visBg" class="sheet-bg" hidden></div>
+<section id="visSheet" class="sheet" hidden aria-label="Website visitors">
+  <div class="grab"></div>
+  <h2>Visitors</h2>
+  <p id="visSum" class="holdsum"></p>
+  <ul id="visList" class="vislist"></ul>
+  <div class="row"><button type="button" id="visClose" class="ghost">Done</button></div>
+</section>
+
 <div id="addBg" class="sheet-bg" hidden></div>
 <section id="addPop" class="addpop" hidden aria-label="Add a stock">
   <h2>Add a stock</h2>
@@ -1710,7 +1735,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.3";
+  const APP_VERSION = "12.4";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2005,6 +2030,7 @@
     render();
     const m = openMsgId && messages.get(openMsgId);
     if (m && visitTag(m)) { const sm = shownMsg(m); $("msgTitle").textContent = sm.title; $("msgText").textContent = sm.body; renderVisit(m); }
+    if (!$("visSheet").hidden && !visEditing) renderVisitors();
   }
   let visitorsAsked = 0;
   async function visitorsSync(force) {
@@ -2014,7 +2040,8 @@
       if (!(await visitKey())) return;
       const d = await visitAsk("names", "", ""), next = {};
       (Array.isArray(d.visitors) ? d.visitors : []).forEach((v) => {
-        if (v && /^[0-9A-F]{4}$/.test(v.tag)) next[v.tag] = { name: String(v.name || "").slice(0, 40), opens: Number(v.opens) || 0, device: String(v.device || "").slice(0, 40) };
+        if (v && /^[0-9A-F]{4}$/.test(v.tag)) next[v.tag] = { name: String(v.name || "").slice(0, 40), opens: Number(v.opens) || 0, device: String(v.device || "").slice(0, 40),
+          browser: String(v.browser || "").slice(0, 40), lang: String(v.lang || "").slice(0, 30), site: String(v.site || "").slice(0, 40), first: Number(v.first) || 0, seen: Number(v.seen) || 0 };
       });
       if (JSON.stringify(next) === JSON.stringify(visitors)) return;
       visitors = next; visitorsChanged();
@@ -2049,6 +2076,60 @@
     $("visitForm").addEventListener("submit", (e) => { e.preventDefault(); $("visitName").blur(); save($("visitName").value); });
     if ($("visitClear")) $("visitClear").onclick = () => save("");
   }
+
+  // ---- the list of visitors (v12.4) -------------------------------------------------
+  // "Visitors" in the Websites tab: everyone who opened one of the user's websites in the last 14
+  // days (the helper's list; robots and link previews are not in it), newest first, and the names
+  // given earlier to visitors who have not come back since. A tap on a visitor opens its name box.
+  let visEditing = null;
+  const agoLong = (sec) => { const ms = sec * 1000, d = Math.floor((Date.now() - ms) / 86400000); return d < 1 ? fmtAgo(ms) : d === 1 ? "yesterday" : `${d} days ago`; };
+  function renderVisitors() {
+    const list = $("visList"), cut = Date.now() / 1000 - 14 * 86400;
+    const all = Object.entries(visitors).map(([tag, v]) => ({ tag, ...v }));
+    const recent = all.filter((v) => v.seen >= cut).sort((a, b) => b.seen - a.seen);
+    const older = all.filter((v) => v.seen < cut && v.name).sort((a, b) => a.name.localeCompare(b.name));
+    $("visSum").textContent = recent.length ? `${recent.length} visitor${recent.length === 1 ? "" : "s"} in the last 14 days · tap one to name it` : "";
+    const row = (v) => {
+      const meta = v.seen >= cut
+        ? [[v.device, v.browser, v.lang].filter(Boolean).join(" · "), `${v.opens || 1} page open${v.opens === 1 ? "" : "s"}`, "last " + agoLong(v.seen)].filter(Boolean).join(" · ")
+        : "No visits in the last 14 days";
+      const edit = visEditing === v.tag ? `<form data-form="${v.tag}"><input type="text" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name, like Me or Dana from HOT" aria-label="Name for visitor ${v.tag}" value="${esc(v.name || "")}">
+          <div class="row"><button type="submit">${v.name ? "Change name" : "Save name"}</button>${v.name ? `<button type="button" class="ghost" data-clear="${v.tag}">Remove name</button>` : ""}<button type="button" class="ghost" data-cancel>Cancel</button></div></form>` : "";
+      return `<li><button type="button" class="vrow" data-tag="${v.tag}" aria-expanded="${visEditing === v.tag}">
+        <span class="vname${v.name ? "" : " unnamed"}" dir="auto">${v.name ? esc(v.name) : "No name yet"}</span><span class="vtag">${v.tag}</span>
+        <span class="vmeta">${esc(meta)}</span></button>${edit}</li>`;
+    };
+    list.innerHTML = !all.length ? `<li class="vday">No visitors yet</li>`
+      : recent.map(row).join("") + (older.length ? `<li class="vday">Named earlier</li>` + older.map(row).join("") : "");
+    list.querySelectorAll(".vrow").forEach((b) => b.onclick = () => { visEditing = visEditing === b.dataset.tag ? null : b.dataset.tag; renderVisitors(); const i = list.querySelector("form input"); if (i) i.focus(); });
+    list.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => { visEditing = null; renderVisitors(); });
+    const save = async (tag, text, form) => {
+      text = String(text || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
+      if (text === visitorName(tag)) { toast(text ? "That is already its name" : "Write a name first"); return; }
+      form.querySelectorAll("button, input").forEach((b) => { b.disabled = true; });
+      try {
+        await visitAsk("name", tag, text);
+        visitors[tag] = { ...(visitors[tag] || {}), name: text };
+        toast(text ? "Name saved" : "Name removed");
+        visEditing = null; visitorsChanged(); renderVisitors();
+      } catch (e) { toast(e.message || "Could not save the name"); form.querySelectorAll("button, input").forEach((b) => { b.disabled = false; }); }
+    };
+    list.querySelectorAll("form[data-form]").forEach((f) => {
+      f.addEventListener("submit", (e) => { e.preventDefault(); const i = f.querySelector("input"); i.blur(); save(f.dataset.form, i.value, f); });
+      const c = f.querySelector("[data-clear]"); if (c) c.onclick = () => save(f.dataset.form, "", f);
+    });
+  }
+  async function openVisitors() {
+    visEditing = null;
+    const key = await visitKey();
+    renderVisitors();
+    if (!key) $("visSum").textContent = "This phone has no visitor key yet. It comes with the next visit alert.";
+    freshStart($("visSheet"));
+    $("visSheet").hidden = false; $("visBg").hidden = false;
+    if (key) visitorsSync(true).then(() => { if (!$("visSheet").hidden && !visEditing) renderVisitors(); });
+  }
+  function closeVisitors() { visEditing = null; $("visSheet").hidden = true; $("visBg").hidden = true; }
+  $("visitorsBtn").onclick = openVisitors;
 
   // ---- my notes ---------------------------------------------------------------------
   // The user's own notes about the app. They are kept on this phone only (cn.notes) and are
@@ -2490,6 +2571,7 @@
     $("demoBtn").hidden = current !== "Stocks";
     document.querySelector("header").classList.toggle("three", current === "Stocks");
     $("igBtn").hidden = current !== "Instagram";
+    $("visitorsBtn").hidden = current !== "Websites";
     $("igBusy").hidden = !(igChecking && current === "Instagram");      // the PC is reading the lists (v11.1)
     $("notesBtn").hidden = current !== "Claude News";
     $("reelsBtn").hidden = current !== "Claude News";
@@ -7462,6 +7544,8 @@
   const msgSwipe = swipeToClose($("msgSheet"), "down", closeMsg, $("msgBg"), $("msgScroll"));
   const settingsSwipe = swipeToClose($("sheet"), "down", () => openSheet(false), $("sheetBg"));
   const holdSwipe = swipeToClose($("hold"), "down", closeHold, $("holdBg"));
+  const visSwipe = swipeToClose($("visSheet"), "down", closeVisitors, $("visBg"), $("visList"));
+  $("visBg").onclick = $("visClose").onclick = visSwipe.out;
   $("msgBg").onclick = $("msgClose").onclick = msgPopOut;     // v11.4 (a swipe down still lets it glide away)
   $("sheetBg").onclick = settingsSwipe.out;
   $("holdBg").onclick = $("holdClose").onclick = holdSwipe.out;
