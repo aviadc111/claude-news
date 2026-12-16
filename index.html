@@ -411,6 +411,17 @@
   .vtop .vsub { white-space: normal; }
   .vedit { display: grid; gap: 8px; margin-top: 10px; }
   .vedit input { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; background: var(--surface-2); color: var(--fg); font: inherit; font-size: 16px; }
+  .vswitch { cursor: pointer; }
+  .vswitch .vmain { gap: 2px; }
+  .tgl { flex: 0 0 auto; appearance: none; -webkit-appearance: none; position: relative; width: 51px; height: 31px; margin: 0; border-radius: 16px;
+         background: var(--line); transition: background .2s ease; cursor: pointer; }
+  .tgl::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+                transition: transform .2s cubic-bezier(.3, .7, .4, 1); }
+  .tgl:checked { background: var(--ok); }
+  .tgl:checked::after { transform: translateX(20px); }
+  .tgl:disabled { opacity: .5; }
+  .tgl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .vmute { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted); }
   .vempty { color: var(--muted); font-size: 15px; padding: 18px 4px; text-align: center; }
   /* a visit alert, opened: its facts in one block, then its visitor */
   .vfacts { list-style: none; margin: 0; padding: 0 14px; background: var(--surface-2); border-radius: 14px; }
@@ -1764,7 +1775,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.5";
+  const APP_VERSION = "12.6";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2048,6 +2059,7 @@
   }
   const V_ICON = { person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
     chev: '<svg class="vchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+    mute: '<svg class="vmute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Muted"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17.9 17.9 0 0 1 18 8"/><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.3-5"/><path d="m2 2 20 20"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>' };
   function visAvatar(tag, big) {                             // the name's first letter on the visitor's own colour; no name: a plain figure
     const name = visitorName(tag), n = parseInt(tag, 16) % 8 + 1;
@@ -2090,7 +2102,7 @@
       const d = await visitAsk("names", "", ""), next = {};
       (Array.isArray(d.visitors) ? d.visitors : []).forEach((v) => {
         if (v && /^[0-9A-F]{4}$/.test(v.tag)) next[v.tag] = { name: String(v.name || "").slice(0, 40), opens: Number(v.opens) || 0, device: String(v.device || "").slice(0, 40),
-          browser: String(v.browser || "").slice(0, 40), lang: String(v.lang || "").slice(0, 30), site: String(v.site || "").slice(0, 40), first: Number(v.first) || 0, seen: Number(v.seen) || 0,
+          browser: String(v.browser || "").slice(0, 40), lang: String(v.lang || "").slice(0, 30), site: String(v.site || "").slice(0, 40), first: Number(v.first) || 0, seen: Number(v.seen) || 0, muted: !!v.muted,
           hits: (Array.isArray(v.hits) ? v.hits : []).filter((h) => Array.isArray(h)).slice(-150).map((h) => [Number(h[0]) || 0, String(h[1] || "").slice(0, 30)]) };
       });
       if (JSON.stringify(next) === JSON.stringify(visitors)) return;
@@ -2110,7 +2122,7 @@
     box.classList.add("vbox");
     box.innerHTML = `<ul class="vfacts">${facts.map(([k, v]) => `<li><span class="k">${k}</span><span class="v">${esc(v)}</span></li>`).join("")}</ul>
       <ul class="vblock"><li><button type="button" class="vrow" id="visitOpen">${visAvatar(tag)}<span class="vmain"><span class="vname${visitorName(tag) ? "" : " unnamed"}" dir="auto">${esc(visitWho(tag))}</span>
-        <span class="vsub">${visitorName(tag) ? "All visits" : "Give this visitor a name"}</span></span>${n ? `<span class="vcount">${n} visit${n === 1 ? "" : "s"}</span>` : ""}${V_ICON.chev}</button></li></ul>`;
+        <span class="vsub">${(visitors[tag] || {}).muted ? "Muted · all visits" : visitorName(tag) ? "All visits" : "Give this visitor a name"}</span></span>${n ? `<span class="vcount">${n} visit${n === 1 ? "" : "s"}</span>` : ""}${V_ICON.chev}</button></li></ul>`;
     box.hidden = false;
     $("visitOpen").onclick = () => { const named = !!visitorName(tag); closeMsg(); openVisitors(tag, !named); };
     if (openMsgId === m.id) sizeMsg();
@@ -2134,7 +2146,7 @@
     const older = all.filter((v) => v.seen < cut && v.name).sort((a, b) => a.name.localeCompare(b.name));
     const row = (v) => { const n = visitCount(v.tag); return `<li><button type="button" class="vrow" data-tag="${v.tag}">${visAvatar(v.tag)}
       <span class="vmain"><span class="vname${v.name ? "" : " unnamed"}" dir="auto">${esc(visitWho(v.tag))}</span></span>
-      <span class="vcount">${n ? `${n} visit${n === 1 ? "" : "s"}` : ""}</span>${V_ICON.chev}</button></li>`; };
+      ${v.muted ? V_ICON.mute : ""}<span class="vcount">${n ? `${n} visit${n === 1 ? "" : "s"}` : ""}</span>${V_ICON.chev}</button></li>`; };
     body.innerHTML = `<h2>Visitors</h2>`
       + (!recent.length && !older.length ? `<p class="vempty">${visNoKey ? "This phone has no visitor key yet. It comes with the next visit alert." : "No visitors in the last 14 days"}</p>`
         : (recent.length ? `<div class="vhead">Last 14 days</div><ul class="vblock">${recent.map(row).join("")}</ul>` : "")
@@ -2156,8 +2168,21 @@
       ${visEditing === tag ? `<form class="vedit" id="visEdit"><input type="text" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Name, like Me or Dana from HOT" aria-label="Name for visitor ${tag}" value="${esc(name)}">
           <div class="row"><button type="submit">Save</button>${name ? `<button type="button" class="ghost" id="visClear">Remove name</button>` : ""}<button type="button" class="ghost" id="visCancel">Cancel</button></div></form>`
         : `<div class="row"><button type="button" class="ghost" id="visRename">${name ? "Change name" : "Give a name"}</button></div>`}
+      <ul class="vblock"><li><label class="vrow vswitch"><span class="vmain"><span class="vname">Message me when they visit</span>
+        <span class="vsub">${v.muted ? "Muted: visits are still counted" : "On: one message per visit"}</span></span>
+        <input type="checkbox" class="tgl" role="switch" id="visAlerts"${v.muted ? "" : " checked"} aria-label="Message me when this visitor visits"></label></li></ul>
       ${days || `<p class="vempty">No visit times kept for this visitor yet</p>`}`;
     $("visBack").onclick = () => { visShowing = null; visEditing = null; renderVisitors(); };
+    $("visAlerts").onchange = async (e) => {                  // v12.6: muting a visitor (its visits still count)
+      const box = e.target, mute = !box.checked;
+      box.disabled = true;
+      try {
+        await visitAsk("mute", tag, mute ? "on" : "off");
+        visitors[tag] = { ...(visitors[tag] || {}), muted: mute };
+        toast(mute ? "Muted: no messages, visits still counted" : "Messages are on again");
+        visitorsChanged(); renderVisitor(tag);
+      } catch (err) { toast(err.message || "Could not change it"); box.checked = !mute; box.disabled = false; }
+    };
     if ($("visRename")) $("visRename").onclick = () => { visEditing = tag; renderVisitor(tag); const i = $("visEdit").querySelector("input"); i.focus(); };
     if (!$("visEdit")) return;
     const form = $("visEdit");
