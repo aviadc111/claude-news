@@ -1775,7 +1775,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.6";
+  const APP_VERSION = "12.7";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -1967,8 +1967,14 @@
     list.forEach((m) => { if (expired(m) || isSystemMsg(m) || isGone(m)) return; messages.set(m.id, m); const p = tabOf(m.project); if (!tabs.includes(p)) { tabs.push(p); changed = true; } });
     if (changed) ls.set("cn.tabs", JSON.stringify(tabs));
   }
+  // v12.7: until 17 Dec 2026 the website visit helper on AWS stamped its pushes in UTC without saying
+  // so; the phone read them as Israel time, so each visit alert showed twice, the pushed copy two
+  // hours early. Such a copy (a push from Websites whose feed twin has the same words, 2 hours later) is removed.
+  const utcTwin = (m, all) => m.project === "Websites" && m.id.startsWith("push-")
+    && all.some((x) => !x.id.startsWith("push-") && x.title === m.title && x.body === m.body && Math.abs(x.time - m.time - 7200000) < 15 * 60000);
   function purgeExpired() {
-    const old = [...messages.values()].filter(expired).map((m) => m.id);
+    const all = [...messages.values()];
+    const old = all.filter((m) => expired(m) || utcTwin(m, all)).map((m) => m.id);
     old.forEach((id) => messages.delete(id));
     dbDelete(old);
     // the matching notifications in the phone's notification list, where the phone allows it
