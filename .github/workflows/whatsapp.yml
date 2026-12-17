@@ -6,7 +6,11 @@ on:
     # GitHub starts a newer run, the working one hands over to it. So the group is watched
     # around the clock with a gap of a minute or two between runs (messages sent in the gap
     # arrive when the next run connects).
-    - cron: "*/15 * * * *"
+    # A BACKUP since 17 Dec 2026. GitHub's timer had started this job only 2 or 3 times a day,
+    # so a run starts the next one itself in its last step, and while it watches it also starts
+    # the price job and the market scans (worker/keeper.py).
+    # Not on the quarter hours: GitHub says its timer is busiest at the start of an hour.
+    - cron: "11,26,41,56 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -22,7 +26,7 @@ on:
 
 permissions:
   contents: write
-  actions: read          # lets a run see that a newer run is waiting, so it can hand over
+  actions: write         # a run sees that a newer run is waiting (and hands over), and starts runs (worker/keeper.py)
 
 concurrency:
   group: whatsapp
@@ -71,4 +75,24 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           STATE_DIR: ${{ github.workspace }}/state
           TZ: Asia/Jerusalem
-        run: node whatsapp/bot.mjs
+          PYTHONUNBUFFERED: "1"
+        # While the group is watched, the keeper beside it starts the price job and the scans.
+        run: |
+          keeper=""
+          if [ "$MODE" = "watch" ] && [ -z "$TEST_SEND" ]; then
+            python worker/keeper.py watch &
+            keeper=$!
+          fi
+          code=0
+          node whatsapp/bot.mjs || code=$?
+          if [ -n "$keeper" ]; then kill "$keeper" 2>/dev/null || true; fi
+          exit $code
+
+      # Not after a run that somebody stopped by hand.
+      - name: Start the next run of the watcher
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: "1"
+        run: python worker/keeper.py next whatsapp.yml

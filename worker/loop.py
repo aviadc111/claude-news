@@ -21,6 +21,11 @@ starts has to wait. When this run sees one waiting, it ends after its current ch
 newer one carries on. A run also ends by itself after MAX_HOURS, which is under GitHub's
 6-hour limit for a job.
 
+Since 17 Dec 2026 the runs do not depend on GitHub's timer, which had started this job only 2
+or 3 times a day: worker/keeper.py starts the runs (the WhatsApp watcher's run starts this job,
+a run that ends in busy hours starts the next one, and after every check this job makes sure
+the watcher is running). The timer is only a backup.
+
 Every check: fetch the newest data files, run worker/run.py, commit data/ if it changed.
 
 Candles for the app's candles window (worker/live.py) are published after every check, and also
@@ -146,6 +151,16 @@ def run_live(dry):
     except Exception as e:
         print("live candles skipped:", type(e).__name__, flush=True)
         return 1
+
+
+def keep_others(dry):
+    """Make sure the WhatsApp watcher is running and the scans were started (worker/keeper.py).
+    Whatever goes wrong there, the checks go on."""
+    try:
+        import keeper
+        keeper.others(dry=dry)
+    except Exception as e:
+        print("keeper skipped:", type(e).__name__, flush=True)
 
 
 def wait_with_live(url, since, tick, dry, wait=None, live=None, now=utc_now, due=live_due, quick=None):
@@ -342,6 +357,7 @@ def main(argv):
             if save_data() and applied:
                 tell_app()
         run_live(dry)                 # the candles window gets its 5-minute and 1-hour candles after every check
+        keep_others(dry)              # the runs start each other: GitHub's timer is only a backup
         now = utc_now()
         why = busy(now, cfg)
         if once:

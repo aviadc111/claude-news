@@ -2,6 +2,9 @@ name: Stock dip checks
 
 on:
   schedule:
+    # A BACKUP since 17 Dec 2026. GitHub's timer had started this job only 2 or 3 times a day,
+    # so the runs start each other now (worker/keeper.py): the WhatsApp watcher's run starts
+    # this job, and a run that ends in busy hours starts the next one in its last step.
     # GitHub is asked for a run every 15 minutes but really starts one every 1 to 2.5 hours.
     # So a run that starts in busy hours stays alive and checks on every quarter hour itself
     # (worker/loop.py): Monday to Friday 06:00 to 16:20 New York time, and every day up to the
@@ -16,12 +19,13 @@ on:
     # While the market is open a run also publishes one-minute candles every minute for the app's
     # candles window, on the `live` branch (worker/live.py), and it sends a message when the price
     # reaches a line drawn in the app (worker/lines.py).
-    - cron: "*/15 * * * *"
+    # Not on the quarter hours: GitHub says its timer is busiest at the start of an hour.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
-  actions: read          # lets a run see that a newer run is waiting, so it can hand over
+  actions: write         # a run sees that a newer run is waiting (and hands over), and starts runs (worker/keeper.py)
 
 # One run works at a time. A newer run waits; the working run sees it and ends after its check.
 concurrency:
@@ -52,3 +56,12 @@ jobs:
           TZ: Asia/Jerusalem
           PYTHONUNBUFFERED: "1"
         run: python worker/loop.py
+
+      # Not after a run that somebody stopped by hand.
+      - name: Start the next run when the work has to go on
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: "1"
+        run: python worker/keeper.py next stocks.yml
