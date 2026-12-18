@@ -411,6 +411,8 @@
   .vtop .vsub { white-space: normal; }
   .vedit { display: grid; gap: 8px; margin-top: 10px; }
   .vedit input { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; background: var(--surface-2); color: var(--fg); font: inherit; font-size: 16px; }
+  .vjoin { display: grid; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+  .vjoin p { margin: 0; font-size: 15px; line-height: 1.45; }
   .vswitch { cursor: pointer; }
   .vswitch .vmain { gap: 2px; }
   .tgl { flex: 0 0 auto; appearance: none; -webkit-appearance: none; position: relative; width: 51px; height: 31px; margin: 0; border-radius: 16px;
@@ -1775,7 +1777,7 @@
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const APP_VERSION = "12.7";
+  const APP_VERSION = "12.8";
   // A colour of the page's own palette (see :root), for what is drawn by hand: the charts, the tab
   // marks. Read from the page so they follow the dark or the light look; kept for a second at a time.
   let themeAt = 0, themeSeen = {};
@@ -2049,7 +2051,10 @@
   // Visitors list shows names and visit counts; a visitor's page lists every page open by day.
   let visitors = {};
   try { visitors = JSON.parse(ls.get("cn.visitors", "{}")) || {}; } catch { visitors = {}; }
-  const visitTag = (m) => { if (!m || m.project !== "Websites") return null; const x = /^Visitor: (?:.* \()?([0-9A-F]{4})\)?$/m.exec(m.body || ""); return x ? x[1] : null; };
+  let visitorAliases = {};                                   // v12.8: numbers joined into another visitor ("same person") -> that visitor
+  try { visitorAliases = JSON.parse(ls.get("cn.visitorAliases", "{}")) || {}; } catch { visitorAliases = {}; }
+  const vres = (tag) => (tag && /^[0-9A-F]{4}$/.test(visitorAliases[tag] || "") ? visitorAliases[tag] : tag);
+  const visitTag = (m) => { if (!m || m.project !== "Websites") return null; const x = /^Visitor: (?:.* \()?([0-9A-F]{4})\)?$/m.exec(m.body || ""); return x ? vres(x[1]) : null; };
   const visitorName = (tag) => (visitors[tag] && typeof visitors[tag].name === "string" ? visitors[tag].name : "");
   const visitField = (m, k) => ((new RegExp("^" + k + ": (.+)$", "m").exec(m.body || "") || [])[1] || "").trim();
   const visitWho = (tag) => visitorName(tag) || "Visitor " + tag;
@@ -2111,8 +2116,10 @@
           browser: String(v.browser || "").slice(0, 40), lang: String(v.lang || "").slice(0, 30), site: String(v.site || "").slice(0, 40), first: Number(v.first) || 0, seen: Number(v.seen) || 0, muted: !!v.muted,
           hits: (Array.isArray(v.hits) ? v.hits : []).filter((h) => Array.isArray(h)).slice(-150).map((h) => [Number(h[0]) || 0, String(h[1] || "").slice(0, 30)]) };
       });
-      if (JSON.stringify(next) === JSON.stringify(visitors)) return;
-      visitors = next; visitorsChanged();
+      const al = {};
+      Object.entries(d.aliases && typeof d.aliases === "object" ? d.aliases : {}).forEach(([k, v]) => { if (/^[0-9A-F]{4}$/.test(k) && /^[0-9A-F]{4}$/.test(String(v))) al[k] = String(v); });
+      if (JSON.stringify(next) === JSON.stringify(visitors) && JSON.stringify(al) === JSON.stringify(visitorAliases)) return;
+      visitors = next; visitorAliases = al; ls.set("cn.visitorAliases", JSON.stringify(al)); visitorsChanged();
     } catch { /* offline: what is kept here is shown */ }
   }
   document.addEventListener("visibilitychange", () => visitorsSync(false));
@@ -2157,7 +2164,7 @@
       + (!recent.length && !older.length ? `<p class="vempty">${visNoKey ? "This phone has no visitor key yet. It comes with the next visit alert." : "No visitors in the last 14 days"}</p>`
         : (recent.length ? `<div class="vhead">Last 14 days</div><ul class="vblock">${recent.map(row).join("")}</ul>` : "")
           + (older.length ? `<div class="vhead">Named earlier</div><ul class="vblock">${older.map(row).join("")}</ul>` : ""));
-    body.querySelectorAll(".vrow[data-tag]").forEach((b) => b.onclick = () => { visShowing = b.dataset.tag; visEditing = null; renderVisitors(); $("visSheet").scrollTop = 0; });
+    body.querySelectorAll(".vrow[data-tag]").forEach((b) => b.onclick = () => { visShowing = b.dataset.tag; visEditing = null; visJoinPick = null; renderVisitors(); $("visSheet").scrollTop = 0; });
   }
   function renderVisitor(tag) {
     const v = visitors[tag] || {}, body = $("visBody"), sessions = visitSessions(tag).reverse(), name = visitorName(tag);
@@ -2177,8 +2184,10 @@
       <ul class="vblock"><li><label class="vrow vswitch"><span class="vmain"><span class="vname">Message me when they visit</span>
         <span class="vsub">${v.muted ? "Muted: visits are still counted" : "On: one message per visit"}</span></span>
         <input type="checkbox" class="tgl" role="switch" id="visAlerts"${v.muted ? "" : " checked"} aria-label="Message me when this visitor visits"></label></li></ul>
+      ${visJoinHtml(tag)}
       ${days || `<p class="vempty">No visit times kept for this visitor yet</p>`}`;
-    $("visBack").onclick = () => { visShowing = null; visEditing = null; renderVisitors(); };
+    $("visBack").onclick = () => { visShowing = null; visEditing = null; visJoinPick = null; renderVisitors(); };
+    visJoinWire(tag);
     $("visAlerts").onchange = async (e) => {                  // v12.6: muting a visitor (its visits still count)
       const box = e.target, mute = !box.checked;
       box.disabled = true;
@@ -2207,9 +2216,52 @@
     if ($("visClear")) $("visClear").onclick = () => save("");
     $("visCancel").onclick = () => { visEditing = null; renderVisitor(tag); };
   }
+
+  // v12.8: "same person". One person can have several numbers (another browser, or visits from
+  // before the ID card of 18 Dec 2026). On a visitor's page the user picks the other number; the
+  // helper moves its visits here and from then on counts that number as this visitor.
+  let visJoinPick = null;                                    // null: closed; "": choosing; a tag: asking to confirm
+  function visJoinHtml(tag) {
+    const others = Object.entries(visitors).filter(([t, v]) => t !== tag && (v.seen > Date.now() / 1000 - 14 * 86400 || v.name)).sort((a, b) => b[1].seen - a[1].seen);
+    if (!others.length) return "";
+    if (visJoinPick === null) return `<ul class="vblock"><li><button type="button" class="vrow" id="visJoin"><span class="vmain"><span class="vname">Same person as…</span>
+        <span class="vsub">Join another number of theirs into this one</span></span>${V_ICON.chev}</button></li></ul>`;
+    if (visJoinPick) {
+      const n = visitCount(visJoinPick);
+      return `<div class="vjoin"><p><b dir="auto">${esc(visitWho(visJoinPick))}</b> becomes <b dir="auto">${esc(visitWho(tag))}</b>. ${n ? `Their ${n} visit${n === 1 ? "" : "s"} move${n === 1 ? "s" : ""} here, and ` : ""}their number ${visJoinPick} will count as ${esc(visitWho(tag))} from now on. This can't be undone.</p>
+        <div class="row"><button type="button" id="visJoinYes">Join</button><button type="button" class="ghost" id="visJoinNo">Cancel</button></div></div>`;
+    }
+    return `<div class="vhead">Same person as</div><ul class="vblock">${others.map(([t, v]) => { const n = visitCount(t); return `<li><button type="button" class="vrow" data-join="${t}">${visAvatar(t)}
+        <span class="vmain"><span class="vname${v.name ? "" : " unnamed"}" dir="auto">${esc(visitWho(t))}</span><span class="vsub">${esc([v.device, v.browser].filter(Boolean).join(" · "))}</span></span>
+        <span class="vcount">${n ? `${n} visit${n === 1 ? "" : "s"}` : ""}</span></button></li>`; }).join("")}</ul>
+      <div class="row"><button type="button" class="ghost" id="visJoinNo">Cancel</button></div>`;
+  }
+  function visJoinWire(tag) {
+    const redo = () => { renderVisitor(tag); const j = $("visJoinYes") || document.querySelector("[data-join]"); if (j) j.scrollIntoView({ block: "nearest" }); };
+    if ($("visJoin")) $("visJoin").onclick = () => { visJoinPick = ""; visEditing = "join:" + tag; redo(); };
+    document.querySelectorAll("[data-join]").forEach((b) => b.onclick = () => { visJoinPick = b.dataset.join; redo(); });
+    if ($("visJoinNo")) $("visJoinNo").onclick = () => { visJoinPick = null; visEditing = null; renderVisitor(tag); };
+    if ($("visJoinYes")) $("visJoinYes").onclick = async () => {
+      const from = visJoinPick, box = $("visJoinYes").parentNode;
+      box.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      try {
+        await visitAsk("merge", from, tag);
+        const a = visitors[tag] || {}, b = visitors[from] || {};
+        visitors[tag] = { ...a, name: a.name || b.name || "", opens: (a.opens || 0) + (b.opens || 0), seen: Math.max(a.seen || 0, b.seen || 0),
+          first: Math.min(...[a.first, b.first].filter((x) => x > 0), Infinity) || 0, hits: [...(a.hits || []), ...(b.hits || [])].sort((x, y) => x[0] - y[0]) };
+        delete visitors[from];
+        Object.keys(visitorAliases).forEach((k) => { if (visitorAliases[k] === from) visitorAliases[k] = tag; });
+        visitorAliases[from] = tag; ls.set("cn.visitorAliases", JSON.stringify(visitorAliases));
+        visJoinPick = null; visEditing = null;
+        toast("Joined: now one visitor");
+        visitorsChanged(); renderVisitor(tag);
+        visitorsSync(true);
+      } catch (e) { toast(e.message || "Could not join them"); box.querySelectorAll("button").forEach((b) => { b.disabled = false; }); }
+    };
+  }
   let visNoKey = false;
   async function openVisitors(tag, edit) {
-    visShowing = typeof tag === "string" ? tag : null;
+    visShowing = typeof tag === "string" ? vres(tag) : null; visJoinPick = null;
     visEditing = visShowing && edit ? visShowing : null;
     const key = await visitKey();
     visNoKey = !key;
@@ -2220,7 +2272,7 @@
     if (visEditing && $("visEdit")) $("visEdit").querySelector("input").focus();
     if (key) visitorsSync(true).then(() => { if (!$("visSheet").hidden && !visEditing) renderVisitors(); });
   }
-  function closeVisitors() { visEditing = null; visShowing = null; $("visSheet").hidden = true; $("visBg").hidden = true; }
+  function closeVisitors() { visEditing = null; visShowing = null; visJoinPick = null; $("visSheet").hidden = true; $("visBg").hidden = true; }
   $("visitorsBtn").onclick = () => openVisitors();
 
   // ---- my notes ---------------------------------------------------------------------
