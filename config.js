@@ -2,5 +2,6 @@
 window.CLAUDE_NEWS = {
   "ntfy": "https://ntfy.sh",
   "topic": "claude-news-STxmFGpnakfdvlxT",
-  "vapidPublicKey": "BLQ4iwvR2gPXoM6xXHGicZr6GZcA4mYJoQJhSiTFB123_fzw3HQuEDhkLGr9myaVOEA_w47f9pwhqfqMqovQ7P4"
+  "vapidPublicKey": "BLQ4iwvR2gPXoM6xXHGicZr6GZcA4mYJoQJhSiTFB123_fzw3HQuEDhkLGr9myaVOEA_w47f9pwhqfqMqovQ7P4",
+  "send": "https://yhkqsggri57lvddxyhtwt4n6ny0gaitj.lambda-url.eu-north-1.on.aws"
 };
