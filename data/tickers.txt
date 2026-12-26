@@ -1,4 +1,4 @@
-#2026-12-20
+#2026-12-27
 A|Agilent Technologies
 AA|Alcoa
 AAA|Alternative Access First Priority CLO Bond ETF
@@ -40,6 +40,7 @@ AAPY|Kurv Yield Premium Strategy Apple (AAPL) ETF
 AARD|Aardvark Therapeutics
 AASE|Agassi Sports Entertainment
 AAT|American Assets Trust
+AATD|Serapha Bio
 AAUA|Alpha Architect US Equity 3 ETF
 AAUB|Alpha Architect US Equity 4 ETF
 AAUC|Allied Gold
@@ -333,7 +334,7 @@ AIM|AIM ImmunoTech
 AIMD|Ainos
 AIMG|Defiance AI Magnificent 10 ETF
 AIMS|Acuitas Small Cap Active ETF
-AIN|Albany International
+AIN|Albany Innovative Materials (Class A)
 AINF|Defiance Inference AI Chip ETF
 AINP|Allspring Income Plus ETF
 AINT|FINQ DOLLAR NEUTRAL U.S. Large Cap AI-Managed Equity ETF
@@ -479,7 +480,6 @@ AMIB|Direxion AMZN Defined Income Boost ETF
 AMID|Argent Mid Cap ETF
 AMIX|Autonomix Medical
 AMJB|Alerian MLP Index ETN
-AMKL|Defiance Daily Target 2X Long AMKR ETF
 AMKR|Amkor Technology
 AMKX|Corgi AMKR 2x Daily ETF
 AMLP|Alerian MLP ETF
@@ -491,7 +491,6 @@ AMP|Ameriprise Financial
 AMPG|Amplitech
 AMPH|Amphastar Pharmaceuticals
 AMPL|Amplitude (Class A)
-AMPU|Defiance Daily Target 2X Long AMPX ETF
 AMPX|Amprius Technologies
 AMPY|Amplify Energy
 AMR|Alpha Metallurgical Resources
@@ -534,11 +533,13 @@ ANEL|Defiance Daily Target 2x Long ANET ETF
 ANET|Arista Networks
 ANF|Abercrombie & Fitch
 ANG|Corgi FTSE Fallen Angels Bond ETF
+ANGG|SEI Ang Research Enhanced U.S. Large Cap Growth ETF
 ANGH|Anghami
 ANGI|Angi (Class A)
 ANGL|VanEck Fallen Angel High Yield Bond ETF
 ANGO|AngioDynamics
 ANGU|SEI Ang Research Enhanced U.S. Large Cap ETF
+ANGV|SEI Ang Research Enhanced U.S. Large Cap Value ETF
 ANGX|Angel Studios (Class A)
 ANIK|Anika Therapeutics
 ANIP|ANI Pharmaceuticals
@@ -771,7 +772,6 @@ ASTM|Allspring Strategic Municipal Bond Fund ETF
 ASTS|AST SpaceMobile (Class A)
 ASTT|Corgi ASTS 2x Daily ETF
 ASTX|Tradr 2X Long ASTS Daily ETF
-ASTY|Defiance Daily Target 2X Long ASTS ETF
 ASUR|Asure Software
 ASX|ASE Technology Holding
 ASYS|Amtech Systems
@@ -1064,7 +1064,6 @@ BCAX|Bicara Therapeutics
 BCBP|BCB Bancorp, Inc. (NJ)
 BCC|Boise Cascade, L.L.C.
 BCCC|Global X Bitcoin Covered Call ETF
-BCCQ|Bleichroeder Acquisition Corp. III (Class A)
 BCD|abrdn Bloomberg All Commodity Longer Dated Strategy K-1 Free
 BCDA|BioCardia
 BCDF|Horizon Kinetics Blockchain Development ETF
@@ -1141,8 +1140,7 @@ BEMD|BNY Mellon Emerging Markets Debt ETF
 BEN|Franklin Templeton
 BENF|Beneficient (Class A)
 BENJ|Horizon Landmark ETF
-BEP|Brookfield Renewable Partners L.P. Limited Partnership Units
-BEPC|Brookfield Renewable Corporation Brookfield Renewable (Class
+BEP|Brookfield Renewable Partners (Class A)
 BERK|VistaShares Berkshire Select ETF
 BERZ|MicroSectors FANG & Innovation -3x Inverse Leveraged ETN
 BESF|Bastion Energy ETF
@@ -1417,7 +1415,6 @@ BOF|BranchOut Food
 BOH|Bank of Hawaii
 BOIL|ProShares Ultra Bloomberg Natural Gas
 BOKF|BOK Financial
-BOLD|Boundless Bio
 BOLT|Bolt Biotherapeutics
 BON|Bon Natural Life (Class A)
 BOND|PIMCO Active Bond Exchange-Traded Fund Exchange-Traded Fund
@@ -1445,7 +1442,6 @@ BPRN|Princeton Bancorp
 BPRO|Bitwise Proficio Currency Debasement ETF
 BQ|Boqii (Class A)
 BR|Broadridge Financial Solutions
-BRAG|Bragg Gaming
 BRAI|Braiin
 BRAZ|Global X Brazil Active ETF
 BRBI|BRBI BR Partners S.A. - ADSs
@@ -1687,7 +1683,6 @@ CAAA|First Trust AAA CMBS ETF
 CAAP|Corporacion America Airports SA
 CAAS|China Automotive Systems
 CABA|Cabaletta Bio
-CABO|Cable One
 CABR|Caring Brands
 CAC|Camden National
 CACC|Credit Acceptance
@@ -1985,7 +1980,6 @@ CHIP|REX AI Chipmaking ETF
 CHIQ|Global X MSCI China Consumer Discretionary ETF
 CHKP|Check Point Software Technologies
 CHMG|Chemung Financial
-CHMI|Cherry Hill Mortgage Investment
 CHNL|Chainlink ETF
 CHNR|China Natural Resources
 CHNU|2x Chainlink ETF
@@ -2059,7 +2053,6 @@ CLF|Cleveland-Cliffs
 CLFD|Clearfield
 CLH|Clean Harbors
 CLIK|Click
-CLIM|Climate Global - Climate Resilient REIT Index ETF
 CLIP|Global X 1-3 Month T-Bill ETF
 CLIR|ClearSign Technologies
 CLLS|Cellectis
@@ -2332,7 +2325,6 @@ CRGY|Crescent Energy (Class A)
 CRH|CRH
 CRI|Carter's
 CRIB|Russell Investments Global Real Estate ETF
-CRIS|Curis
 CRK|Comstock Resources
 CRL|Charles River Laboratories International
 CRM|Salesforce
@@ -2395,7 +2387,6 @@ CSQR|Csquare
 CSR|D/B/A Centerspace
 CSRA|Cohen & Steers Real Assets Active ETF
 CSRE|Cohen & Steers Real Estate Active ETF
-CSTE|Caesarstone
 CSTK|Invesco Comstock Contrarian Equity ETF
 CSTL|Castle Biosciences
 CSTM|Constellium
@@ -2780,7 +2771,7 @@ DIVO|Amplify CWP Enhanced Dividend Income ETF
 DIVP|Cullen Enhanced Equity Income ETF
 DIVS|Guinness Atkinson Dividend Builder ETF
 DIVY|Sound Equity Dividend Income ETF
-DIVZ|Polen Dividend Income ETF
+DIVZ|Pathfinder Quality Dividend ETF
 DJAN|FT Vest U.S. Equity Deep Buffer ETF - January
 DJCO|Daily Journal Corp. (S.C.)
 DJD|Invesco Dow Jones Industrial Average Dividend ETF
@@ -2872,6 +2863,7 @@ DPST|Direxion Daily Regional Banks Bull 3X ETF
 DPU|Nexpu (Class A)
 DPZ|Domino's Pizza
 DQ|DAQO New Energy
+DQDE|FT Vest Nasdaq-100 Dual Directional Buffer ETF - December
 DQJN|FT Vest Nasdaq-100 Dual Directional Buffer ETF - June
 DQSE|FT Vest Nasdaq-100 Dual Directional Buffer ETF - September
 DRAC|GraniteShares Autocallable DRAM ETF
@@ -3131,6 +3123,7 @@ EGG|Enigmatig (Class A)
 EGGQ|NestYield Visionary ETF
 EGGS|NestYield Total Return Guard ETF
 EGGY|NestYield Dynamic Income ETF
+EGGZ|NestYield Active Treasury Income ETF
 EGHA|EGH Acquisition (Class A)
 EGHT|8x8
 EGLE|Global X S&P 500 U.S. Revenue Leaders ETF
@@ -3246,6 +3239,7 @@ ENDW|Cambria Endowment Style ETF
 ENFR|Alerian Energy Infrastructure ETF
 ENGN|enGene Therapeutics
 ENGS|Energys
+ENGY|Expion Energy
 ENHA|Enhanced (Class A)
 ENHE|iShares Enhanced Emerging Markets Active ETF
 ENHI|iShares Enhanced International Active ETF
@@ -4369,7 +4363,6 @@ GLAS|Glass House Brands
 GLBE|Global-E Online
 GLBL|Pacer MSCI World Industry Advantage ETF
 GLBS|Globus Maritime
-GLCR|GlacierShares Nasdaq Iceland ETF
 GLD|SPDR Gold Shares
 GLDB|IDX Alternative FIAT ETF
 GLDG|GoldMining
@@ -4690,7 +4683,6 @@ HBCP|Home Bancorp
 HBDC|Hilton BDC Corporate Bond ETF
 HBIL|Harbor Short Term Treasury ETF
 HBIO|Harvard Bioscience
-HBIT|Hedgeye Hedged Bitcoin ETF
 HBM|Hudbay Minerals
 HBMX|Tuttle Capital Concentrated Memory Stack ETF
 HBNB|Hotel101 Global (Class A)
@@ -5153,7 +5145,7 @@ IDUB|Aptus International Enhanced Yield ETF
 IDV|iShares International Select Dividend ETF
 IDVO|Amplify CWP International Enhanced Dividend Income ETF
 IDVY|First Trust International Rising Dividend Achievers ETF
-IDVZ|Polen International Dividend Income Fund
+IDVZ|Pathfinder International Quality Dividend ETF
 IDX|VanEck Indonesia Index ETF
 IDXX|IDEXX Laboratories
 IDYA|IDEAYA Biosciences
@@ -5407,6 +5399,7 @@ IPVV|InterPrivate Investment Partners V (Class A)
 IPW|iPower
 IPWR|Ideal Power
 IPX|IperionX
+IPXX|Inflection Point Mach X Bleichroeder (Class A)
 IQ|iQIYI
 IQDF|Northern Trust International Quality Dividend ETF
 IQDG|WisdomTree International Quality Dividend Growth Fund
@@ -6047,7 +6040,6 @@ LATA|Galata Acquisition Corp. II (Class A)
 LATR|Corgi Buy Now Pay Later ETF
 LAUR|Laureate Education
 LAW|CS Disco
-LAWR|Robot Consulting
 LAZ|Lazard
 LAZR|Tema Photonics & Optical ETF
 LB|LandBridge (Class A)
@@ -6280,7 +6272,6 @@ LQTI|FT Vest Investment Grade & Target Income ETF
 LRCC|Corgi LRCX 2x Daily ETF
 LRCU|Tradr 2X Long LRCX Daily ETF
 LRCX|Lam Research
-LRE|Lead Real Estate
 LRGC|AB US Large Cap Strategic Equities ETF
 LRGE|ClearBridge Large Cap Growth Select ETF
 LRGF|iShares U.S. Equity Factor ETF
@@ -6344,7 +6335,6 @@ LVLN|State Street SPDR S&P Leveraged Loan ETF
 LVLU|Lulu's Fashion Lounge
 LVO|LiveOne
 LVS|Las Vegas Sands
-LVWR|LiveWire
 LW|Lamb Weston
 LWAC|LightWave Acquisition (Class A)
 LWAY|Lifeway Foods
@@ -6652,7 +6642,6 @@ MKOR|Matthews Korea Active ETF
 MKSI|MKS
 MKTN|Federated Hermes MDT Market Neutral ETF
 MKTW|MarketWise (Class A)
-MKTX|MarketAxess
 MKZR|MacKenzie Realty Capital
 MLAA|Mountain Lake Acquisition Corp. II (Class A)
 MLAB|Mesa Laboratories
@@ -7176,7 +7165,7 @@ NIQ|NIQ Global Intelligence
 NISM|NYLIM International Small-Mid Cap Equity ETF
 NITE|The Nightview Fund NITE
 NIU|Niu Technologies
-NIVF|NewGenIvf (Class A)
+NIVF|NewGen Global (Class A)
 NIXT|Research Affiliates Deletions ETF
 NIXX|Nixxy
 NJAN|Innovator Growth-100 Power Buffer ETF - January
@@ -7332,6 +7321,7 @@ NTST|NetSTREIT
 NTSX|WisdomTree U.S. Efficient Core Fund
 NTWK|NETSOL Technologies
 NTWO|Newbury Street II Acquisition (Class A)
+NTZ|Natuzzi S.p.A.
 NU|Nu (Class A)
 NUAG|Nuveen Enhanced Yield U.S. Aggregate Bond ETF
 NUAI|New Era Energy & Digital
@@ -7466,6 +7456,7 @@ OAIM|OneAscent International Equity ETF
 OAIW|OpenAI Lab Ecosystem ETF
 OAKB|Oakmark Bond Fund: ETF Class Shares
 OAKG|Oakmark Global Large Cap ETF
+OAKH|Oak Hill Bio
 OAKI|Oakmark International Large Cap ETF
 OAKL|Oakmark U.S. Concentrated ETF
 OAKM|Oakmark U.S. Large Cap ETF
@@ -7682,7 +7673,6 @@ OSK|Oshkosh Corporation (Holding Company)
 OSPN|OneSpan
 OSPR|Osprey Acquisition Corp. III (Class A)
 OSS|One Stop Systems
-OSSL|Defiance Daily Target 2X Long OSS ETF
 OST|Ostin Technology Group (Class A)
 OSTX|OS Therapies
 OSUR|OraSure Technologies
@@ -7844,7 +7834,6 @@ PCEF|Invesco CEF Income Composite ETF
 PCF|High Income Securities Fund
 PCFI|Polen Floating Rate Income ETF
 PCG|Pacific Gas & Electric
-PCHI|Polen High Income ETF
 PCHX|State Street SPDR Nasdaq MyPaycheck ETF
 PCI|PGIM Corporate Bond 5-10 Year ETF
 PCL|PGIM Corporate Bond 10+ Year ETF
@@ -7968,7 +7957,7 @@ PHIO|Phio Pharmaceuticals
 PHK|Pimco High Income Fund
 PHM|PulteGroup
 PHO|Invesco Water Resources ETF
-PHOE|Phoenix Asia
+PHOE|Phoenix Asia (Class A)
 PHOS|First Phosphate
 PHOX|Aura AI Photonics ETF
 PHR|Phreesia
@@ -8118,6 +8107,7 @@ POEL|Defiance Daily Target 2X Long POET ETF
 POET|POET Technologies
 POLA|Polar Power
 POLE|Andretti Acquisition Corp. II (Class A)
+POLS|Quantify Quiver Political Capital ETF
 POM|POMDOCTOR LIMITED (Class A)
 POMG|PRIMECAP Odyssey Discovery ETF
 PONO|Pono Capital Four (Class A)
@@ -8441,6 +8431,7 @@ QMNV|FT Vest Nasdaq-100 Moderate Buffer ETF - November
 QMOM|Alpha Architect U.S. Quantitative Momentum ETF
 QNBC|QNB
 QNC|Quantum eMotion
+QNDP|State Street Nasdaq Equity Premium Yield ETF
 QNDX|State Street SPDR Portfolio Nasdaq 100 ETF
 QNME|Quanome Technologies
 QNRX|Quoin Pharmaceuticals
@@ -8548,7 +8539,6 @@ RAAR|Reckoner Yield Enhanced AAA CLO Reinvesting ETF
 RAAX|VanEck Real Assets ETF
 RAAY|Reckoner Yield Enhanced AAA CLO Annual ETF
 RAC|Rithm Acquisition (Class A)
-RACC|Research Alliance Corporation III (Class A)
 RACD|Research Alliance Corporation IV (Class A)
 RACE|Ferrari
 RACK|VanEck Data Center Supply Chain ETF
@@ -9166,7 +9156,7 @@ SEPI|Shelton Equity Premium Income ETF
 SEPM|FT Vest U.S. Equity Max Buffer ETF - September
 SEPN|Septerna
 SEPP|PGIM S&P 500 Buffer 12 ETF - September
-SEPQ|STF Tactical Growth & Income ETF
+SEPQ|Shelton Tactical Growth & Income ETF
 SEPT|AllianzIM U.S. Large Cap Buffer10 Sep ETF
 SEPU|AllianzIM U.S. Equity Buffer15 Uncapped Sep ETF
 SEPW|AllianzIM U.S. Large Cap Buffer20 Sep ETF
@@ -9282,7 +9272,7 @@ SIJ|ProShares UltraShort Industrials
 SIL|Global X Silver Miners ETF
 SILC|Silicom
 SILJ|Amplify Junior Silver Miners ETF
-SILO|Silo Pharma
+SILO|Silo Innovations
 SIM|Grupo Simec, S.A.B. de C.V.
 SIMA|SIM Acquisition Corp. I (Class A)
 SIMI|American Beacon SiM High Income ETF
@@ -9657,6 +9647,7 @@ SPYG|State Street SPDR Portfolio S&P 500 Growth ETF
 SPYH|NEOS S&P 500 Hedged Equity Income ETF
 SPYI|NEOS S&P 500 High Income ETF
 SPYM|State Street SPDR Portfolio S&P 500 ETF
+SPYP|State Street US Equity Premium Yield ETF
 SPYQ|Tradr 2X Long SPY Quarterly ETF
 SPYT|Defiance S&P 500 Target Income ETF
 SPYU|MAX S&P 500 4X Leveraged ETNs due October 30, 2043
@@ -9692,7 +9683,7 @@ SRTA|Strata Critical Medical (Class A)
 SRTM|Stratum
 SRTS|Sensus Healthcare
 SRTY|ProShares UltraPro Short Russell2000
-SRV|NXG Cushing Midstream Energy Fund
+SRV|NXG Cushing Energy Infrastructure Fund
 SRVR|Pacer Data & Infrastructure Real Estate ETF
 SRXH|SRX Global
 SRZN|Surrozen
@@ -10180,16 +10171,20 @@ TMFX|Motley Fool Next Index ETF
 TMGN|TappAlpha Cboe Magnificent 10 Growth & Daily Income ETF
 TMH|Toyota Motor Corporation ADRhedged
 TMID|T. Rowe Price Mid Cap Equity Research ETF
+TMKR|TIME Korea Active ETF
 TMLP|Tortoise MLP ETF
 TMNL|T. Rowe Price Long Municipal Income ETF
 TMNS|T. Rowe Price Short Municipal Income ETF
 TMO|Thermo Fisher Scientific
 TMP|Tompkins Financial
 TMQ|Trilogy Metals
+TMQQ|TIME Nasdaq Active ETF
 TMS|Teamshares
+TMSD|Thornburg Short Municipal Income ETF
 TMSF|T. Rowe Price Multi-Sector Income ETF
 TMSL|T. Rowe Price Small-Mid Cap ETF
 TMTS|Spartacus Acquisition Corp. II (Class A)
+TMUN|Thornburg Municipal Income ETF
 TMUS|T-Mobile US
 TMV|Direxion Daily 20-Year Treasury Bear 3X
 TMVE|Thrivent Mid Cap Value ETF
@@ -10414,7 +10409,6 @@ TTXD|Direxion Daily Technology Top 5 Bear 2X ETF
 TTXU|Direxion Daily Technology Top 5 Bull 2X ETF
 TU|Telus
 TUA|Simplify Short Term Treasury Futures Strategy ETF
-TUG|STF Tactical Growth ETF
 TULP|Bloomia
 TUR|iShares MSCI Turkey ETF
 TURB|Turbo Energy
@@ -10791,7 +10785,6 @@ VEGI|iShares MSCI Agriculture Producers ETF
 VEGN|US Vegan Climate ETF
 VEGX|International Vegan Climate ETF
 VEL|Velocity Financial
-VELL|Defiance Daily Target 2X Long VELO ETF
 VELO|Velo3D
 VEM|Virtus Emerging Markets Dividend ETF
 VEMB|Vanguard Emerging Markets Bond Active ETF
@@ -11270,7 +11263,6 @@ WXET|Teucrium 2x Daily Wheat ETF
 WXM|WF International
 WY|Weyerhaeuser
 WYFI|WhiteFiber
-WYFL|Defiance Daily Target 2X Long WYFI ETF
 WYHG|Wing Yip Food Holdings
 WYNN|Wynn Resorts
 WYY|WidePoint
@@ -11443,7 +11435,6 @@ XPL|Solitario Resources
 XPND|First Trust Expanded Technology ETF
 XPO|XPO
 XPOF|Xponential Fitness (Class A)
-XPON|Expion Energy
 XPP|ProShares Ultra FTSE China 50
 XPRO|Expro
 XPU|KICK CPU Index ETF
