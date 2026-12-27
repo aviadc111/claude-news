@@ -1,16 +1,14 @@
 name: Instagram follow-back check
 
-# Once a week, and by hand. A spare Instagram account that the owner opened follows the
+# By hand only since 27 Dec 2026: the owner cancelled the Friday report and uses the app's
+# Check button. The timer that was here was  schedule: - cron: "0 9 * * 5"  (Friday 09:00 UTC).
+# A spare Instagram account that the owner opened follows the
 # owner's private account; this job reads the owner's followers and following lists through
 # the spare account and sends the comparison to the phone (worker/instagram.py).
 # The owner's own Instagram login is never here. No account names are printed, and the lists
 # are saved encrypted (data/instagram.enc). If Instagram refuses, the job stops and stays
 # away for at least a day.
 on:
-  schedule:
-    # Friday 09:00 UTC = 11:00 in Israel in winter, 12:00 in summer. GitHub often starts
-    # scheduled jobs an hour or two late, so the report arrives around midday.
-    - cron: "0 9 * * 5"
   workflow_dispatch:
 
 permissions:
